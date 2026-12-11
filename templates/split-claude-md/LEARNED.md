@@ -17,7 +17,7 @@ When Claude makes a mistake and gets corrected, the lesson goes here.
 ### 2025-01-15 - Testing: Always run related tests
 **Mistake:** Made changes to utility function without running tests
 **Correction:** User pointed out tests were broken
-**Rule:** After editing any .ts file, run `npm test -- --related` before marking complete
+**Rule:** After editing a TypeScript file, run the project's relevant tests and verify that they ran and passed.
 
 ### 2025-01-20 - Git: Don't commit sensitive files
 **Mistake:** Almost committed .env file

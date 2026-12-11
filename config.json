@@ -24,7 +24,7 @@
     "run_tests": true,
     "lint_command": "npm run lint",
     "typecheck_command": "npm run typecheck",
-    "test_command": "npm test -- --related"
+    "test_command": "npm test"
   },
   "wrap_up": {
     "check_uncommitted": true,

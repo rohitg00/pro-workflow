@@ -26,11 +26,11 @@ Explore the codebase to understand the scope:
 
 **Decision:**
 - Score >= 70 → Present research findings and move to Phase 2
-- Score < 70 → Identify gaps, gather more context, re-score
+- Score < 70 → Investigate gaps and re-score once. If the score remains below 70, defer planning for the affected work. Ask only about material decisions that remain unresolved. Report blockers such as missing dependency information or unavailable test tools and continue independent work where possible.
 
 ### Phase 2: Plan
 
-Present a plan for approval:
+Present the implementation plan.
 
 ```text
 PLAN: [Feature Name]
@@ -53,16 +53,16 @@ Test strategy:
 - [how to verify]
 ```
 
-**Wait for "proceed" or "approved" before continuing.**
+Honor explicit review requests and required approvals. Pause only affected steps for unresolved decisions or missing authorization. Continue independent work.
 
 ### Phase 3: Implement
 
-Execute the approved plan:
+Execute the authorized steps in order.
 
 1. Make changes in plan order
 2. Run tests after each file change
-3. Pause for review every 5 edits
-4. Run full quality gates at the end (lint, typecheck, test)
+3. Review the diff and test results at each milestone
+4. Run the repository’s applicable checks and report failed, missing or zero-test results before review
 
 ### Phase 4: Review & Commit
 

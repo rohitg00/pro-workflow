@@ -25,12 +25,14 @@ ls package.json pyproject.toml Cargo.toml go.mod Gemfile pom.xml build.gradle 2>
 
 ### Step 2: Configure Quality Gates
 
+Use the project’s configured runner and existing scripts. Verify that tests execute and report any missing checks or zero tests as unverified.
+
 **Node.js/TypeScript:**
 ```json
 {
   "lint": "npm run lint",
   "typecheck": "npx tsc --noEmit",
-  "test": "npm test -- --changed --passWithNoTests",
+  "test": "npm test",
   "format": "npx prettier --check ."
 }
 ```
