@@ -29,11 +29,11 @@ Explore the codebase to assess feasibility.
 - **Test strategy** (0-20): Know how to verify changes?
 
 Score >= 70 → GO to planning
-Score < 70 → Gather more context, re-score. If < 70 after 2 rounds, ask user.
+For scores below 70, investigate gaps and re-score. Ask only about material decisions that remain unresolved.
 
-## Phase 2: Plan (Approval Required)
+## Phase 2: Plan
 
-Design the solution. Present for approval before any code changes.
+Present the approach and how to verify it before making changes.
 
 ### Output
 
@@ -60,7 +60,7 @@ Test strategy:
 Estimated scope: [S/M/L]
 ```
 
-Wait for explicit "proceed" or "approved" before Phase 3.
+Continue with authorized, reversible work unless a review is required.
 
 ## Phase 3: Implement
 
@@ -68,14 +68,14 @@ Execute the plan step by step.
 
 1. Make changes in the order specified in the plan
 2. After each file: run relevant tests
-3. After every 5 edits: pause for review checkpoint
+3. Review the diff and test results at each milestone
 4. After all changes: run full quality gates (lint, typecheck, test)
 5. Present summary for final review
 
 ## Rules
 
 - Never skip phases. Research before planning, plan before implementing.
-- Never proceed without approval between phases.
+- Honor explicit review requests and required approvals. Pause only affected steps for unresolved decisions or missing authorization. Continue independent work.
 - If implementation reveals the plan was wrong, go back to Phase 2.
 - Use project memory to recall patterns from previous feature builds.
 - Capture learnings at the end: `[LEARN] Category: Rule`

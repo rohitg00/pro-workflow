@@ -30,9 +30,10 @@ Strip AI-generated slop from the current branch.
 
 4. **Verify behavior unchanged:**
    ```bash
-   git diff origin/main...HEAD
-   npm test -- --changed --passWithNoTests 2>&1 | tail -10
+   git diff HEAD
+   npm test
    ```
+   Use the repository's test command. Inspect new files separately. Report failures, missing checks or zero tests before claiming behavior is unchanged.
 
 5. **Report** what was cleaned (1-3 sentences).
 

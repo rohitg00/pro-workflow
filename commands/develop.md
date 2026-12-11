@@ -30,7 +30,7 @@ Explore the codebase to understand the scope:
 
 ### Phase 2: Plan
 
-Present a plan for approval:
+Present the implementation plan.
 
 ```text
 PLAN: [Feature Name]
@@ -53,16 +53,16 @@ Test strategy:
 - [how to verify]
 ```
 
-**Wait for "proceed" or "approved" before continuing.**
+Honor explicit review requests and required approvals. Pause only affected steps for unresolved decisions or missing authorization. Continue independent work.
 
 ### Phase 3: Implement
 
-Execute the approved plan:
+Execute the authorized steps in order.
 
 1. Make changes in plan order
 2. Run tests after each file change
-3. Pause for review every 5 edits
-4. Run full quality gates at the end (lint, typecheck, test)
+3. Review the diff and test results at each milestone
+4. Run the repository’s applicable checks and report failed, missing or zero-test results before review
 
 ### Phase 4: Review & Commit
 

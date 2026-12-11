@@ -24,8 +24,8 @@ git diff origin/main...HEAD
 1. Run diff commands to see all changes on the branch.
 2. Identify slop patterns from the focus areas below.
 3. Apply minimal, focused edits to remove slop.
-4. Re-run `git diff origin/main...HEAD` to verify only slop was removed.
-5. Run tests or type-check to confirm behaviour unchanged: `npm test -- --changed --passWithNoTests 2>&1 | tail -10`
+4. Review `git diff HEAD` and any new files to confirm only the intended edits were made.
+5. Run the repository’s relevant tests and check the exit code and test count. Report any failures. Missing checks or zero tests leave behavior unverified.
 6. Summarise what was cleaned.
 
 ## Focus Areas

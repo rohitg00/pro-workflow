@@ -21,10 +21,10 @@ git diff --stat
 ### 2. Quality Gates
 
 ```bash
-npm run lint 2>&1 | tail -5
-npm run typecheck 2>&1 | tail -5
-npm test -- --changed --passWithNoTests 2>&1 | tail -10
+npm run lint && npm run typecheck && npm test
 ```
+
+Use the repository’s actual check commands. The npm example assumes all three scripts exist. Check exit codes and test counts. Report missing checks and zero tests as unverified.
 
 - All checks passing? If not, fix before committing.
 - Skip only if user explicitly says to.

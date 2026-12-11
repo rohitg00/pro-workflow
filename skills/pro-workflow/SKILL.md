@@ -149,7 +149,7 @@ End sessions with intention. Capture learnings, verify state.
 ```markdown
 Execute wrap-up checklist:
 1. `git status` - uncommitted changes?
-2. `npm test -- --changed` - tests passing?
+2. Which checks ran, how many tests passed, and what remains unverified?
 3. What was learned this session?
 4. Propose LEARNED additions
 5. One-paragraph summary
@@ -177,10 +177,10 @@ For complex projects, modularize Claude memory.
 # Workflow Rules
 
 ## Planning
-Plan mode when: >3 files, architecture decisions, multiple approaches.
+Plan work that spans several files, changes architecture or has multiple approaches. Use approval-gated plan mode when requested or required.
 
 ## Quality Gates
-Before complete: lint, typecheck, test --related.
+Run project lint, type checks and relevant tests. Report failures and distinguish missing checks or zero tests from a pass.
 
 ## Subagents
 Use for: parallel exploration, background tasks.
@@ -206,7 +206,7 @@ Batch reviews at checkpoints, not every change.
 
 ### Review Points
 
-1. After plan approval
+1. After planning
 2. After each milestone
 3. Before destructive operations
 4. At /wrap-up
@@ -215,8 +215,7 @@ Batch reviews at checkpoints, not every change.
 
 ```markdown
 ## Review Checkpoints
-Pause for review at: plan completion, >5 file edits, git operations, auth/security code.
-Between: proceed with confidence.
+Review the plan and each milestone yourself. Keep required approvals for Git operations and security-sensitive work. Honor requests to stop for review.
 ```
 
 ---
@@ -310,7 +309,7 @@ Add to your CLAUDE.md:
 When corrected, propose rule → add to LEARNED after approval.
 
 ### Planning
-Multi-file: plan first, wait for "proceed".
+Plan multi-file work, then continue authorized, reversible steps unless the user requests a review first.
 
 ### Quality
 After edits: lint, typecheck, test.
@@ -448,11 +447,11 @@ Command (user-facing entry point)
 For features touching >5 files or needing architecture decisions:
 
 1. **Research** → orchestrator agent explores codebase, scores confidence (0-100)
-2. **Plan** → presents approach, files to change, risks. Waits for approval.
-3. **Implement** → executes plan step by step with quality gates every 5 edits
+2. **Plan** → presents approach, files to change, risks and verification steps
+3. **Implement** → checks the diff and runs relevant tests at each milestone
 4. **Review** → reviewer agent checks for security, logic, quality
 
-All four phases run in order. Each phase requires explicit user approval before the next phase begins.
+Run all four phases in order. Honor explicit review requests and required approvals. Pause only affected steps for unresolved decisions or missing authorization. Continue independent work.
 
 ### Agent Skills (Preloaded)
 

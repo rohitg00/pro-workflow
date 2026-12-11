@@ -2,9 +2,9 @@
 
 ## Planning
 For any task that touches more than 3 files or involves architectural decisions:
-1. Enter plan mode first
-2. Present implementation plan
-3. Wait for explicit "proceed" or "go ahead"
+1. Identify the affected files and an observable success criterion
+2. Present the implementation plan
+3. Continue authorized, reversible work unless a review or material decision is required
 4. Execute step by step
 
 ## Subagent Usage
@@ -29,9 +29,9 @@ Avoid subagents for:
 
 ## Quality Gates
 After ANY code edit, before marking complete:
-1. Run lint: `npm run lint`
-2. Run typecheck: `npm run typecheck`
-3. Run related tests: `npm test -- --related`
+1. Run the repository's lint and type checks where available
+2. Run the relevant tests with the project's test runner and confirm tests actually ran
+3. Report failures and any missing or zero-test checks as unverified
 
 ## Session Wrap-Up
 On "/wrap-up" command:

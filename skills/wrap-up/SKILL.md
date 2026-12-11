@@ -26,10 +26,10 @@ Use when ending a session, saying "wrap up", "done for now", or before closing t
 git status
 git diff --stat
 
-npm run lint 2>&1 | head -20
-npm run typecheck 2>&1 | head -20
-npm test -- --changed --passWithNoTests
+npm run lint && npm run typecheck && npm test
 ```
+
+Use the repository’s actual check commands. The npm example assumes all three scripts exist. Check exit codes and test counts. Report missing checks and zero tests as unverified.
 
 ## Learning Categories
 

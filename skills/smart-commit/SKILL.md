@@ -25,10 +25,12 @@ Use when saying "commit", "save changes", or ready to commit after making change
 git status
 git diff --stat
 
-npm run lint 2>&1 | tail -5
-npm run typecheck 2>&1 | tail -5
-npm test -- --changed --passWithNoTests 2>&1 | tail -10
+npm run lint && npm run typecheck && npm test
+```
 
+Use the repository’s actual check commands. The npm example assumes all three scripts exist. Check exit codes and test counts. Report missing checks and zero tests as unverified. Resolve failures before staging. Review the changes and stage only the intended files.
+
+```bash
 git add <specific files>
 git commit -m "<type>(<scope>): <summary>"
 ```
@@ -63,7 +65,7 @@ Flag any issues before proceeding.
 
 ## Output
 
-- Quality gate results (pass/fail)
+- Quality gate results (pass, fail or unverified)
 - Issues found in staged changes
 - Suggested commit message
 - Commit hash after committing

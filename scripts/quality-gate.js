@@ -96,7 +96,7 @@ async function main() {
 
   if (count === threshold.first) {
     log(`[ProWorkflow] ${count} edits — checkpoint for review`);
-    log('[ProWorkflow] Run: git diff --stat | to see changes');
+    log('[ProWorkflow] Inspect the working diff with git diff --stat HEAD and check new files with git status --short.');
     if (threshold.first < 5) {
       log('[ProWorkflow] (adaptive: tighter gates due to recent correction rate)');
     }
@@ -104,7 +104,7 @@ async function main() {
 
   if (count === threshold.second) {
     log(`[ProWorkflow] ${count} edits — run quality gates:`);
-    log('[ProWorkflow]   npm run lint && npm run typecheck && npm test --changed');
+    log('[ProWorkflow] Run project lint, type checks and relevant tests. Verify exit codes and test counts. Zero tests leave behavior unverified.');
     if (threshold.second < 10) {
       log('[ProWorkflow] (adaptive: correction history suggests more frequent checks)');
     }
