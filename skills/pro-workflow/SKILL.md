@@ -149,7 +149,7 @@ End sessions with intention. Capture learnings, verify state.
 ```markdown
 Execute wrap-up checklist:
 1. `git status` - uncommitted changes?
-2. Which checks ran, how many tests passed, and what remains unverified?
+2. After the final changes, run the repository’s applicable checks. Then report the results, how many tests passed and what remains unverified.
 3. What was learned this session?
 4. Propose LEARNED additions
 5. One-paragraph summary

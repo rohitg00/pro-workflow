@@ -29,7 +29,7 @@ Explore the codebase to assess feasibility.
 - **Test strategy** (0-20): Know how to verify changes?
 
 Score >= 70 → GO to planning
-For scores below 70, investigate gaps and re-score. Ask only about material decisions that remain unresolved.
+For scores below 70, investigate gaps and re-score once. If the score remains below 70, defer planning for the affected work. Ask only about material decisions that remain unresolved. Report blockers such as missing dependency information or unavailable test tools and continue independent work where possible.
 
 ## Phase 2: Plan
 

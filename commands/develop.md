@@ -26,7 +26,7 @@ Explore the codebase to understand the scope:
 
 **Decision:**
 - Score >= 70 → Present research findings and move to Phase 2
-- Score < 70 → Identify gaps, gather more context, re-score
+- Score < 70 → Investigate gaps and re-score once. If the score remains below 70, defer planning for the affected work. Ask only about material decisions that remain unresolved. Report blockers such as missing dependency information or unavailable test tools and continue independent work where possible.
 
 ### Phase 2: Plan
 

@@ -19,9 +19,16 @@ git diff --stat
 
 ### 2. Quality Check
 ```bash
-npm run lint && npm run typecheck && npm test
+failed=0
+for check in lint typecheck test; do
+  code=0
+  npm run "$check" || code=$?
+  printf '%s exit code %d\n' "$check" "$code"
+  if [ "$code" -ne 0 ]; then failed=1; fi
+done
+test "$failed" -eq 0
 ```
-Use the repository’s actual check commands. The npm example assumes all three scripts exist. Check exit codes and test counts. Report missing checks and zero tests as unverified.
+Use the repository’s actual check commands. The npm example assumes all three scripts exist. Run each applicable check independently after the final changes. Report each exit code and the test count. Mark missing checks and zero tests as unverified.
 
 - All checks passing?
 - Any warnings to address?

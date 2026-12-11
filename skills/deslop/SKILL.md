@@ -24,7 +24,7 @@ git diff origin/main...HEAD
 1. Run diff commands to see all changes on the branch.
 2. Identify slop patterns from the focus areas below.
 3. Apply minimal, focused edits to remove slop.
-4. Review `git diff HEAD` and any new files to confirm only the intended edits were made.
+4. Review unstaged changes with `git diff` and staged changes with `git diff --cached`. Inspect new files separately. Before an authorized commit, verify that the staged diff includes the intended cleanup and excludes unrelated work.
 5. Run the repository’s relevant tests and check the exit code and test count. Report any failures. Missing checks or zero tests leave behavior unverified.
 6. Summarise what was cleaned.
 
