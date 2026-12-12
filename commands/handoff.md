@@ -1,100 +1,18 @@
 ---
-description: Write a session handoff with progress, decisions, and next steps.
+description: Prepare a session handoff or check a previous note against the current checkout.
 ---
 
-# /handoff - Session Handoff Document
+# /handoff
 
-Generate a structured handoff document that another Claude session (or your future self) can consume immediately to continue where you left off.
+Follow the [session handoff skill](../skills/session-handoff/SKILL.md). In the installed plugin, its directory is `${CLAUDE_PLUGIN_ROOT}/skills/session-handoff`. Use the skill's manual checks if Node.js or the helper is unavailable.
 
-## Usage
+| Request | Result |
+|---|---|
+| `/handoff` | Dated progress note with checkout state, decisions, checks and a resume prompt |
+| `/handoff --compact` | Short prompt with the fingerprint and outstanding risks |
+| `/handoff --full` | Standard note plus reviewed diffs for the task |
+| `/handoff` with a prior note | Compare the current state before relying on earlier results |
 
-```
-/handoff
-/handoff --full
-/handoff --compact
-```
+Use only evidence tied to this task. A recent timestamp in the shared database does not establish project or session ownership.
 
-## How It Works
-
-When the user runs `/handoff`:
-
-1. **Gather current state**:
-   - Run `git status` and `git diff --stat` to see uncommitted work
-   - Run `git log --oneline -5` to see recent commits this session
-   - Check the session's edit count and corrections from the database
-   - List files modified this session
-
-2. **Query learnings captured this session**:
-   ```bash
-   sqlite3 ~/.pro-workflow/data.db "
-     SELECT category, rule, mistake, correction
-     FROM learnings
-     WHERE created_at >= datetime('now', '-4 hours')
-     ORDER BY created_at DESC
-   "
-   ```
-
-3. **Generate the handoff document**:
-
-```markdown
-# Session Handoff — [date] [time]
-
-## Status
-- **Branch**: feature/xyz
-- **Commits this session**: 3
-- **Uncommitted changes**: 2 files modified
-- **Tests**: passing / failing / not run
-
-## What's Done
-- [completed task 1]
-- [completed task 2]
-
-## What's In Progress
-- [current task with context on where you stopped]
-- [file:line that needs attention next]
-
-## What's Pending
-- [next task that hasn't been started]
-- [blocked items with reason]
-
-## Key Decisions Made
-- [decision 1 and why]
-- [decision 2 and why]
-
-## Learnings Captured
-- [Category] Rule (from this session)
-
-## Files Touched
-- `path/to/file1.ts` — [what changed]
-- `path/to/file2.ts` — [what changed]
-
-## Gotchas for Next Session
-- [thing that tripped you up]
-- [non-obvious behavior discovered]
-
-## Resume Command
-Copy this into your next session:
-> Continue working on [branch]. [1-2 sentence context]. Next step: [specific action].
-```
-
-4. **Save the handoff** to `~/.pro-workflow/handoffs/[date]-[branch].md`
-
-## Options
-
-- **default**: Standard handoff with all sections
-- **--full**: Include full git diff in the document
-- **--compact**: Just the resume command and key context (for pasting into next session)
-
-## Why This Is Different from /wrap-up
-
-`/wrap-up` is a checklist to close a session properly. `/handoff` is a document designed to be consumed by the next session — it's written for the reader, not the writer.
-
-## Related Commands
-
-- `/wrap-up` - End-of-session checklist (do this first, then handoff)
-- `/replay` - Surface past learnings when starting a new session
-- `/insights` - Session analytics
-
----
-
-**Trigger:** Use when user says "handoff", "hand off", "pass to next session", "create handoff", "session transfer", "continue later", or when ending a session and wants to resume smoothly.
+Return the note inline unless the user requests a file. If asked to save without a specific destination, append under `~/.pro-workflow/handoffs/` using a dated filename and a safe project slug. Keep prior entries and skip repeats. Report where the note was saved.

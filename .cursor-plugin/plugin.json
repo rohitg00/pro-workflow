@@ -1,8 +1,8 @@
 {
   "name": "pro-workflow",
   "displayName": "Pro Workflow",
-  "version": "3.3.0",
-  "description": "Battle-tested AI coding workflows. Self-correcting memory + persistent FTS5-indexed wikis + auto-research loop + multi-LLM council on one SQLite store. Parallel worktrees, wrap-up rituals, quality gates.",
+  "version": "3.4.0",
+  "description": "Skills, rules and agents for tracing code paths, planning changes, reviewing evidence and resuming work in the right checkout.",
   "author": {
     "name": "Rohit Ghumare",
     "email": "ghumare64@gmail.com"

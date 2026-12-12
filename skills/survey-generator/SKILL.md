@@ -67,7 +67,7 @@ Use `templates/research_bundle.template.json` as scaffold. Required keys:
 
 In a plugin session, call the `providers` MCP server's `run_provider_task` tool with `task: "survey"` and `args: ["--bundle", "/absolute/path/research_bundle.json", "--wiki", "<slug>", "--provider", "openai"]`. Keys come from the plugin configuration dialog. Never request keys in chat or retrieve existing machine credentials.
 
-The direct commands below are for standalone CLI use with explicit `PRO_WORKFLOW_*_API_KEY` variables. See [provider configuration](../../references/provider-configuration.md).
+The direct commands below are for standalone CLI use with explicit `PRO_WORKFLOW_*_API_KEY` variables. See [provider configuration](https://github.com/rohitg00/pro-workflow/blob/main/references/provider-configuration.md).
 
 ```bash
 node $SKILL_ROOT/scripts/build-survey.js \
