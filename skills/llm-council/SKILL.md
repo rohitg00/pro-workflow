@@ -26,7 +26,7 @@ Karpathy's LLM Council pattern with Anthropic and OpenAI-compatible providers.
 
 Configure optional keys in the plugin configuration dialog. Use the `providers` MCP server's `run_provider_task` tool with `task: "council"` and `args: ["run", "<query>", "--provider", "openai"]`. For provider status, pass `args: ["providers"]`. Never request keys in chat or read them from existing credentials or shell configuration.
 
-For standalone CLI use, explicitly set a pro-workflow-specific variable below. The first configured provider is the default; `--provider` selects one explicitly. See [provider configuration](../../references/provider-configuration.md).
+For standalone CLI use, explicitly set a pro-workflow-specific variable below. The first configured provider is the default; `--provider` selects one explicitly. See [provider configuration](https://github.com/rohitg00/pro-workflow/blob/main/references/provider-configuration.md).
 
 | Standalone CLI variable | Provider | Default base URL |
 |---------|----------|------------------|

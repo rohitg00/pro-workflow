@@ -1,6 +1,6 @@
 ---
 name: module-map
-description: Produce a one-screen map of an unfamiliar area of the codebase: entry points, modules, data flow, callers. Designed to be read in fifteen seconds. Use when the user says "I do not know this area", "give me the map", "zoom out", "orient me".
+description: Maps an unfamiliar area of a codebase in one screen using file paths, callers and data flow. Use when someone wants to get oriented, find entry points or trace a request before deciding what to change.
 ---
 
 # module-map

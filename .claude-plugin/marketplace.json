@@ -5,13 +5,13 @@
     "email": "ghumare64@gmail.com"
   },
   "metadata": {
-    "description": "Battle-tested Claude Code workflows from power users"
+    "description": "Workflows for planning, testing and resuming coding tasks"
   },
   "plugins": [
     {
       "name": "pro-workflow",
       "source": "./",
-      "description": "Complete AI coding workflow: context engineering, agent teams, 41 skills, 8 agents, 23 commands, 13 guides, cross-agent support, and searchable learnings.",
+      "description": "Trace a bug, test a change and resume work from a checked handoff. Save coding decisions and search local project wikis in Claude Code.",
       "author": {
         "name": "Rohit Ghumare"
       },

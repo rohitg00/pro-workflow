@@ -36,6 +36,10 @@ jobs:
       - name: Run regression tests
         run: npm test
 
+      - name: Verify the built plugin in a temporary home
+        if: matrix.node-version == 22
+        run: node --test scripts/integration/*.test.js
+
       - name: Verify dist files exist
         run: |
           test -f dist/index.js
@@ -49,6 +53,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Compare installed skills, plugin metadata and workflow guide
+        run: npm exec --yes --package=skills@1.10.1 -- node scripts/check-skills.js
 
       - name: Validate plugin.json
         run: |

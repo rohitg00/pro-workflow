@@ -1,6 +1,6 @@
 # Pro Workflow Plugin
 
-This plugin provides battle-tested Claude Code workflows.
+Use the [setup guide](../README.md#install-the-claude-code-plugin) to install the plugin and build its local storage tools.
 
 ## Installation
 
@@ -25,12 +25,11 @@ Or load directly:
 claude --plugin-dir /path/to/pro-workflow
 ```
 
-## Components
+## Check the installation
 
-- **Skills**: `/pro-workflow:pro-workflow` - Main workflow patterns
-- **Agents**: `planner`, `reviewer`
-- **Commands**: `/pro-workflow:wrap-up`, `/pro-workflow:learn-rule`, `/pro-workflow:parallel`
-- **Hooks**: All 8 official hook types
+From the installed plugin directory, run `node scripts/check-local-workflow.js` after the build. This uses a temporary database and needs no provider keys. Run `/pro-workflow:doctor` to investigate a live session.
+
+Browse the [workflow guide](../skills/skill-router/SKILL.md), [agent definitions](../agents/) and [hook registrations](../hooks/hooks.json).
 
 ## Usage
 

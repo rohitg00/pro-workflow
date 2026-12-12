@@ -37,7 +37,7 @@ Failed candidates are stored in a rejection buffer and fed back to the next refl
 
 ## Run it
 
-In a plugin session, use the `providers` MCP server's `run_provider_task` tool with `task: "optimizer"` and `args: ["--slug", "<slug>", "--budget-usd", "0.50"]`. Keys come from the plugin configuration dialog. Standalone CLI installations use explicit `PRO_WORKFLOW_*_API_KEY` variables. See [provider configuration](../../references/provider-configuration.md); never request keys in chat or retrieve existing machine credentials.
+In a plugin session, use the `providers` MCP server's `run_provider_task` tool with `task: "optimizer"` and `args: ["--slug", "<slug>", "--budget-usd", "0.50"]`. Keys come from the plugin configuration dialog. Standalone CLI installations use explicit `PRO_WORKFLOW_*_API_KEY` variables. See [provider configuration](https://github.com/rohitg00/pro-workflow/blob/main/references/provider-configuration.md); never request keys in chat or retrieve existing machine credentials.
 
 ```bash
 /skill-optimize <slug> [options]

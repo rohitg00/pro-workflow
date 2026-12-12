@@ -66,7 +66,7 @@ slop instinct applied to prose. Run this before promoting a skill. Flag:
 - **Weak anchor** - no single concept the skill turns on. A skill the reader
   can name in one word triggers and executes in fewer tokens.
 - **Missing invocation intent** - no declared human-run vs auto-triggered mode.
-  See [`rules/skill-conventions.mdc`](../../rules/skill-conventions.mdc).
+  See [`rules/skill-conventions.mdc`](https://github.com/rohitg00/pro-workflow/blob/main/rules/skill-conventions.mdc).
 - **Wrong write op** - a state-changing skill that does not say whether it
   adds, updates, or appends, or that duplicates its output on a second run.
 
