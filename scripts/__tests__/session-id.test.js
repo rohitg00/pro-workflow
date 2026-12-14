@@ -58,6 +58,15 @@ exports.createStore = () => ({
   }
 }
 
+// quality-gate.js copied to a folder with no dist/, so it uses its temp-file fallback even
+// after `npm run build`, when the repository's copy would open the built store instead.
+function storelessQualityGate(root) {
+  fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(SCRIPTS, 'quality-gate.js'), path.join(root, 'scripts', 'quality-gate.js'));
+  fs.copyFileSync(path.join(SCRIPTS, 'lib', 'hook-input.js'), path.join(root, 'scripts', 'lib', 'hook-input.js'));
+  return path.join(root, 'scripts', 'quality-gate.js');
+}
+
 test('session-start, quality-gate and session-end use the session_id from stdin', () => {
   withFakeStore((root, calls) => {
     for (const f of ['session-start.js', 'quality-gate.js', 'session-end.js']) {
@@ -73,7 +82,8 @@ test('session-start, quality-gate and session-end use the session_id from stdin'
 test('without a store, quality-gate counts edits for the same session across calls', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-sid-'));
   try {
-    for (let i = 0; i < 2; i++) assert.equal(run(path.join(SCRIPTS, 'quality-gate.js'), tmp).status, 0);
+    const gate = storelessQualityGate(tmp);
+    for (let i = 0; i < 2; i++) assert.equal(run(gate, tmp).status, 0);
     const file = path.join(tmp, 'pro-workflow', `edit-count-${SESSION}`);
     assert.equal(fs.readFileSync(file, 'utf8').trim(), '2');
   } finally {
@@ -99,7 +109,7 @@ test('tool-call-budget and read-before-write keep per-session state under the st
 test('a session_id with path characters cannot leave the temp directory', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-sid-'));
   try {
-    const r = run(path.join(SCRIPTS, 'quality-gate.js'), tmp, { session_id: '../../evil' });
+    const r = run(storelessQualityGate(tmp), tmp, { session_id: '../../evil' });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(fs.existsSync(path.join(tmp, 'pro-workflow', 'edit-count-evil')));
     assert.ok(!fs.existsSync(path.join(tmp, 'edit-count-evil')));
