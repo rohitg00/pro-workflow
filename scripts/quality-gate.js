@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readHookInput } = require('./lib/hook-input');
 
 function getTempDir() {
   return path.join(os.tmpdir(), 'pro-workflow');
@@ -52,7 +53,12 @@ function getAdaptiveThreshold(store) {
 }
 
 async function main() {
-  const sessionId = process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
+  // Claude Code sends session_id on stdin and does not set CLAUDE_SESSION_ID; process.ppid is the
+  // shell that runs this one hook command, so it differs on every call (#126).
+  const input = await readHookInput();
+  const sessionId = input.session_id || process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
+  // Sanitized for the temp file name, to prevent path traversal.
+  const fileId = String(sessionId).replace(/[^a-zA-Z0-9_-]/g, '') || 'default';
 
   let count = 1;
   let store = null;
@@ -85,7 +91,7 @@ async function main() {
     const tempDir = getTempDir();
     ensureDir(tempDir);
 
-    const editCountFile = path.join(tempDir, `edit-count-${sessionId}`);
+    const editCountFile = path.join(tempDir, `edit-count-${fileId}`);
 
     if (fs.existsSync(editCountFile)) {
       count = parseInt(fs.readFileSync(editCountFile, 'utf8').trim(), 10) + 1;
