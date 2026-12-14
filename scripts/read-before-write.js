@@ -14,14 +14,6 @@ function ensureDir(dir) {
 }
 
 async function main() {
-  const rawSessionId = process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
-  // Sanitize sessionId to prevent path traversal
-  const sessionId = rawSessionId.replace(/[^a-zA-Z0-9_-]/g, '') || 'default';
-  const tempDir = getTempDir();
-  ensureDir(tempDir);
-
-  const readTrackFile = path.join(tempDir, `reads-${sessionId}.json`);
-
   let input = '';
   try {
     input = fs.readFileSync(0, 'utf8');
@@ -35,6 +27,15 @@ async function main() {
   } catch (e) {
     process.exit(0);
   }
+
+  // The session_id from stdin, as the other hooks use (#126).
+  const rawSessionId = (parsed && parsed.session_id) || process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
+  // Sanitize sessionId to prevent path traversal
+  const sessionId = String(rawSessionId).replace(/[^a-zA-Z0-9_-]/g, '') || 'default';
+  const tempDir = getTempDir();
+  ensureDir(tempDir);
+
+  const readTrackFile = path.join(tempDir, `reads-${sessionId}.json`);
 
   const tool = parsed.tool_name || parsed.tool || '';
   const toolInput = parsed.tool_input || {};
