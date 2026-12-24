@@ -115,7 +115,7 @@ Research > Plan > Implement with validation gates between phases.
     │
     ▼
 [Implement Phase] → implementer agent
-    │  - Execute the plan step by step
+    │  - Work toward the stated outcome
     │  - Run tests after each step
     │  - Quality gates at checkpoints
     │

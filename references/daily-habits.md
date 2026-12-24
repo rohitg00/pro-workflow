@@ -52,6 +52,11 @@ Practical habits organized by frequency. Tested across Claude Code, Cursor, and 
 - Move specialized knowledge to package-level CLAUDE.md files
 - Move personal preferences to CLAUDE.local.md (gitignored)
 
+### Schedule the Repeated Work
+- Move maintenance that you repeat to a scheduled task: `/schedule` in Claude Code
+- Good candidates: dead code, flaky tests, CI time, bundle size, docs that drift from the code
+- Give each task a measured target and a way to check the result
+
 ## Debugging Tips
 
 ### When Claude Gets Stuck
@@ -72,7 +77,7 @@ Practical habits organized by frequency. Tested across Claude Code, Cursor, and 
 2. Try a different approach — don't brute force
 3. Use the `debugger` agent for systematic investigation
 4. Check if it's a model limitation vs. a prompt issue
-5. Ask Claude to "think step by step about why this isn't working"
+5. Give Claude the evidence it lacks: the failing output, the logs, the steps to reproduce
 
 ## Environment Tips
 
@@ -115,7 +120,9 @@ Primary editor (Cursor/VS Code)
 |-------|-----------|
 | Skip quality gates to save time | Gates prevent more corrections later |
 | Use `bypassPermissions` outside a container, or stack dozens of ask rules | Use `auto` mode with `autoMode.environment` entries and a short ask list |
-| Load 15+ MCP servers | Keep <10 active, disable unused |
+| Withhold the tools your team uses | Connect them. Remove duplicate or untrusted servers |
+| Write a step list for a capable model | State the outcome, the evidence and the check |
+| Ask for one small fix when the cause repeats | Ask for the whole outcome and a way to verify it |
 | Compact mid-task | Compact at task boundaries |
 | Fight the AI on style | Add rules to CLAUDE.md instead |
 | Use one huge CLAUDE.md | Split into root + package-level files |

@@ -100,7 +100,7 @@ Understanding the cost model:
 |-------|------|--------|
 | Loading CLAUDE.md (100 lines) | ~500 tokens input | Every session |
 | Each skill description | ~50-200 tokens | Always in context |
-| Each MCP tool description | ~100-300 tokens | Always in context |
+| Each MCP tool definition | ~100-300 tokens | On demand with tool search. Upfront for `alwaysLoad` servers |
 | Compaction event | ~$0.40 | Destroys KV cache |
 | Sub-agent spawn | ~$0.02-0.10 | Isolated context |
 | Full skill invocation | ~500-2000 tokens | On demand only |
@@ -114,7 +114,7 @@ The "scaffolding > model" insight means investing in context infrastructure (mem
 - [ ] Monorepo packages have their own CLAUDE.md
 - [ ] Skills declare invocation intent per `rules/skill-conventions.mdc` (omit `user-invocable` for auto-triggered, set true for human-run)
 - [ ] Heavy skills use `context: fork`
-- [ ] MCP servers have tool filtering enabled where supported
+- [ ] `/context` shows MCP tools as deferred, and `alwaysLoad` is set only for tools used on every turn
 - [ ] Manual compaction at task boundaries (between features, not mid-implementation)
 - [ ] LEARNED.md captures corrections so they survive compaction
 - [ ] Sub-agents for exploration tasks (keeps main context clean)

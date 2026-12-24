@@ -133,7 +133,7 @@ Every agent has finite context. The discipline is the same:
 - Read before edit
 - Compact/clear at task boundaries
 - Delegate heavy exploration to subagents
-- Keep <10 MCP servers, <80 tools
+- Connect the MCP servers the work needs. Measure context cost before you remove one
 
 ### 5. Session Handoffs
 End sessions intentionally. Capture state for the next session:

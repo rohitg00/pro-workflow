@@ -1,12 +1,24 @@
 ---
 name: parallel-worktrees
-description: Create and manage git worktrees for parallel coding sessions with zero dead time. Use when blocked on tests, builds, wanting to work on multiple branches, context switching, or exploring multiple approaches simultaneously.
+description: Create and manage git worktrees for parallel local coding sessions. Use for work that needs this machine, for agents without cloud sessions, when blocked on tests or builds, or to compare approaches side by side.
 user-invocable: true
 ---
 
 # Parallel Worktrees
 
-Zero dead time. While one session runs tests, work on something else.
+A worktree gives each local session its own checkout, so two sessions do not edit the same files.
+
+## Choose Where the Work Runs
+
+Check this table before you create a worktree. In Claude Code, a cloud session needs no local checkout and continues when the laptop is closed.
+
+| Work | Run it in |
+|------|-----------|
+| A large task, or a stream of related tasks | A Project, in the desktop app Code tab or at claude.ai/code. It runs parallel cloud threads |
+| One task that does not need this machine | A cloud session: `claude --cloud "<task>"` |
+| Recurring maintenance | A scheduled task: `/schedule` |
+| Work that needs a local database, emulator or VPN | A local worktree: `claude --worktree` |
+| Cursor, Codex or another agent | `git worktree add`, with one editor window for each worktree |
 
 ## Trigger
 

@@ -36,9 +36,9 @@ Use when sessions feel slow, compaction fires too often, token budget seems wast
 - Identify skills that overlap in purpose
 
 ### MCP Servers
-- Each server adds tool descriptions to context
-- Count total tools across all servers
-- Flag servers with 20+ tools (consider tool filtering)
+- Read the MCP tools line in `/context`. Deferred tools cost names and server instructions only
+- Flag servers that load tools upfront (`alwaysLoad: true`, or tool search turned off)
+- Flag servers that duplicate another server's function
 
 ### Agent Preloaded Skills
 - Skills in agent frontmatter load fully into agent context

@@ -5,7 +5,7 @@ For any task that touches more than 3 files or involves architectural decisions:
 1. Identify the affected files and an observable success criterion
 2. Present the implementation plan
 3. Continue authorized, reversible work unless a review or material decision is required
-4. Execute step by step
+4. Work toward the success criterion and check the result against it
 
 ## Subagent Usage
 Use Task tool (subagents) for:

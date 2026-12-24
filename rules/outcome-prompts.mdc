@@ -1,0 +1,18 @@
+---
+description: Write prompts and briefs as outcomes - state the result, the evidence, the limits and the check, and leave the steps to the agent
+alwaysApply: true
+---
+
+State the outcome: when you brief a subagent, write a scheduled task or draft a prompt for the user, state the result that must be true at the end. Leave the order of the steps to the agent that does the work.
+
+Name the evidence: say where the facts are, such as CI data, logs, a failing test or a ticket. Do not copy in what the agent can read there.
+
+Name the limits: say what must stay the same and which actions need approval.
+
+Name the check: say how the result gets verified, such as the project's verify skill, a command or a measurement with a target.
+
+Accept a high-level request: when the user states an outcome, investigate and proceed. Ask only about a decision that changes the result and that the code cannot answer.
+
+Take the whole outcome: when the same cause appears in other places, report it. Fix it when it is inside the request.
+
+Give optimization work a measured target: state the metric, the target value and the measurement command. Continue until the measurement meets the target.

@@ -1,70 +1,56 @@
 ---
 name: orchestrate
-description: Wire Commands, Agents, and Skills together for complex features. Use when building features that need research, planning, and implementation phases.
+description: Runs a large feature from one outcome brief through research, implementation and review, and stops only for decisions that change the result. Use when a feature needs several components, an architecture decision or more than one agent.
 user-invocable: true
 ---
 
-# Orchestrate - Multi-Phase Feature Development
+# Orchestrate
 
-Build features through structured phases with validation gates.
+State the outcome once. Let the work run, and bring the user only the decisions that change the result.
 
-## The Pattern
+> $orchestrate Add webhook delivery with retries. Existing API clients must keep working.
 
-```text
-/develop <feature>
-  │
-  ├── Phase 1: Research (orchestrator agent)
-  │   └── Score confidence and investigate gaps
-  │
-  ├── Phase 2: Plan (orchestrator agent)
-  │   └── Present the plan and verification steps
-  │
-  ├── Phase 3: Implement (orchestrator agent)
-  │   └── Execute plan → quality gates
-  │
-  └── Phase 4: Review (reviewer agent)
-      └── Code review → commit
-```
+A useful run ends with one delivered webhook, one retried webhook that arrives once, and the existing client tests still passing.
 
-## Usage
+## Write the brief
 
-When asked to build a feature:
+A brief states four things. It leaves the order of the steps to the agent that does the work.
 
-1. **Start with research**: Delegate to the orchestrator agent or scout agent to explore the codebase
-2. **Resolve gaps**: Investigate low confidence and ask only about unresolved material decisions.
-3. **Present a plan**: List all files to change, the approach, and risks
-4. **Respect scope**: Honor explicit review requests and required approvals. Pause only affected steps for unresolved decisions or missing authorization. Continue independent work.
-5. **Implement step by step**: Review the diff and run relevant checks at each milestone.
-6. **Review before commit**: Run the reviewer agent on changes
+| Part | Example |
+|---|---|
+| Outcome | Customers receive a webhook for each order event. |
+| Evidence to use | The failing delivery in the CI logs. The retry code in the payment client. |
+| What must stay the same | Existing API responses and their tests. |
+| Check | The project's `verify` skill, or the command that drives the running app. |
 
-## When to Use This
+Ask for the whole outcome. "Fix the root causes of our flaky tests, and use the CI data to find them" gets a better result than a list of commands to run five times.
 
-- Feature touches >5 files
-- Architecture decisions needed
-- Requirements are unclear or complex
-- Cross-cutting concerns (auth, logging, error handling)
-- New patterns not yet established in the codebase
+## Run the work
 
-## When NOT to Use This
+1. Research the affected path. Give reads and searches to the `scout` agent so that the main session keeps its context.
+2. Share a plan when several decisions interact, or when the user asked to approve one. In other cases, continue.
+3. Implement toward the outcome. Check the result at each milestone. Change the plan when the code shows a better route.
+4. Review the final diff with the `reviewer` agent or the host's code review.
+5. Run the check from the brief on the final state. Report what ran and what you observed.
 
-- Quick bug fixes (just fix it)
-- Single-file changes
-- Well-understood patterns (follow existing code)
-- Documentation-only changes
+## Decide when to stop for the user
 
-## Agent Selection
+Stop for a decision that changes the result and that the code cannot answer.
 
-| Phase | Agent | Why |
-|-------|-------|-----|
-| Research | scout (background, worktree) | Non-blocking exploration |
-| Plan | orchestrator (opus, memory) | Deep reasoning, pattern recall |
-| Implement | orchestrator (opus, memory) | Full tool access |
-| Review | reviewer (read + bash) | Security and quality focus |
-| Debug | debugger (opus, memory) | Systematic investigation |
+- An architecture choice with a lasting cost, such as a new dependency or a schema change.
+- Scope that grows past the brief.
+- Missing access, credentials or authorization.
+- An action that is hard to reverse.
 
-## Integration with Pro-Workflow
+Continue independent work while the answer is pending. Honor explicit review requests and required approvals.
 
-- Corrections during implementation trigger self-correction loop
-- Quality gates fire at checkpoints via hooks
-- Learnings are captured at the end of each phase
-- Session handoff works across phases
+## Agents
+
+| Work | Agent | Reason |
+|---|---|---|
+| Research | `scout` | Runs in the background and scores readiness. |
+| Plan and implement | `orchestrator` | Carries the brief through to the check. |
+| Review | `reviewer` | Verifies each finding against the code. |
+| Hard failure | `debugger` | Investigates one failure in a systematic way. |
+
+Small fixes, single-file changes and documentation changes do not need this skill.

@@ -1,5 +1,5 @@
 ---
-description: Manage AI context window efficiently - read before write, no re-reads, tool-call budgets, one-pass discipline
+description: Manage AI context window efficiently - read before write, no re-reads, one-pass discipline, stop on evidence
 alwaysApply: true
 ---
 
@@ -9,13 +9,13 @@ No re-reads: do not re-read a file already read in this session unless it was mo
 
 One-pass coding: for simple-to-medium tasks, write the complete solution in one pass. Run tests once. If tests pass, stop immediately. Do not refactor, improve, or polish passing code. Never iterate more than twice on the same failure.
 
-Tool-call budgets: track tool calls per session. Quick fix: 20 calls. Bug fix: 30. Feature: 50. Large feature: 80. At 80% of budget, wrap up current task.
+Stop on evidence: end a task when its check passes or its measured target is met. A fixed number of tool calls ends exhaustive work too early.
 
 Use plan mode for changes touching more than 3 files, architecture decisions, or unclear requirements.
 
 Compact context at task boundaries: after planning, after completing a feature, when switching domains.
 
-Keep MCP servers under 10 enabled and total tools under 80.
+Connect the MCP servers the task needs. Remove a server that duplicates another one or that you do not trust. Measure the context cost before you remove a server for size.
 
 Use subagents to isolate high-volume output (test runs, log analysis, documentation searches).
 
