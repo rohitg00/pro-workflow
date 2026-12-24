@@ -3,544 +3,418 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pro Workflow: One Claude Code Session, Start to Finish</title>
-<meta name="description" content="pro-workflow v3.4.0: the hooks, skills, and agents that fire across a Claude Code session, and why auto mode still prompts.">
+<title>Pro Workflow: Claude Code that remembers your corrections</title>
+<meta name="description" content="pro-workflow is a Claude Code plugin. It saves your corrections as rules, checks commands before they run and checks a handoff note against the checkout.">
+<meta name="theme-color" content="#0b0b0a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800;900&family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,100..800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --paper: #EDF0EE;
-    --surface: #F8FAF9;
-    --ink: #101B22;
-    --graphite: #56646C;
-    --rule: #C6CFCC;
-    --observe: #0E7C6B;
-    --observe-wash: #DCEDE8;
-    --warn: #B7850A;
-    --warn-wash: #F6ECCF;
-    --block: #C23B2F;
-    --block-wash: #F6DEDA;
-    --display: 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif;
-    --body: 'Public Sans', -apple-system, 'Segoe UI', sans-serif;
-    --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-    --rail-x: 188px;
+    --ink: #0b0b0a;
+    --panel: #151513;
+    --line: #2c2b27;
+    --paper: #f3f1ea;
+    --dim: #a8a69d;
+    --mark: #ff8a1f;
+    --ease: cubic-bezier(.23, 1, .32, 1);
   }
 
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+  * { box-sizing: border-box; }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    scroll-padding-top: 24px;
+  }
 
   body {
-    background: var(--paper);
-    color: var(--ink);
-    font-family: var(--body);
-    font-size: 15px;
-    line-height: 1.55;
+    margin: 0;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-stretch: 87.5%;
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.75;
     -webkit-font-smoothing: antialiased;
   }
 
-  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-  a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+  ::selection { background: var(--mark); color: var(--ink); }
 
-  code, .mono { font-family: var(--mono); font-size: 0.86em; }
-  code { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  :focus-visible { outline: 2px solid var(--mark); outline-offset: 3px; border-radius: 2px; }
 
-  .page { max-width: 1240px; margin: 0 auto; padding: 0 32px 64px; }
+  a { color: var(--paper); text-decoration-color: var(--mark); text-underline-offset: 0.3em; }
+  a:hover { color: var(--mark); }
 
-  .masthead {
-    display: flex; justify-content: space-between; align-items: center; gap: 16px;
-    padding: 22px 0; border-bottom: 1px solid var(--rule);
-    font-family: var(--mono); font-size: 13px; color: var(--graphite);
+  code { font: inherit; font-weight: 500; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+
+  /* The highlighter. It marks the three things the plugin does. */
+  .mark {
+    color: var(--ink);
+    background-color: var(--mark);
+    padding: 0.04em 0.24em;
+    border-radius: 3px 6px 4px 7px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    text-decoration: none;
+    font-weight: 600;
   }
-  .masthead .prompt { color: var(--ink); font-weight: 700; }
-  .masthead .prompt span { color: var(--observe); }
-  .masthead nav { display: flex; gap: 20px; flex-wrap: wrap; }
+  a.mark:hover { color: var(--ink); background-color: #ffa24a; }
 
-  .hero {
-    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 56px;
-    padding: 64px 0 56px; border-bottom: 1px solid var(--rule); align-items: end;
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 28px 0;
   }
-  .eyebrow {
-    font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--graphite); margin-bottom: 18px;
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+  .brand svg { width: 30px; height: 30px; flex: none; }
+  .top nav { display: flex; gap: 24px; }
+
+  .hero { padding: 56px 0 88px; }
+  /* The size follows the viewport so that each marked phrase stays on one line. */
+  .hero h1 {
+    margin: 0;
+    font-stretch: 75%;
+    font-weight: 700;
+    font-size: clamp(1.05rem, 5.4vw, 3.1rem);
+    line-height: 1.5;
+    letter-spacing: -0.01em;
   }
-  h1 {
-    font-family: var(--display); font-weight: 900; font-size: clamp(40px, 5.6vw, 76px);
-    line-height: 0.98; letter-spacing: -0.035em; margin-bottom: 24px;
+  .hero h1 .mark { font-weight: 700; white-space: nowrap; }
+  .hero .lede { margin: 28px 0 0; max-width: 62ch; color: var(--dim); }
+
+  .install { margin-top: 44px; max-width: 860px; }
+  .tabs { display: none; gap: 28px; margin-bottom: 14px; }
+  .js .tabs { display: flex; }
+  .tabs button {
+    appearance: none;
+    background: none;
+    border: 0;
+    border-bottom: 2px solid var(--line);
+    padding: 4px 0 8px;
+    color: var(--dim);
+    font: inherit;
+    cursor: pointer;
   }
-  h1 em { font-style: normal; color: var(--observe); }
-  .lede { font-size: 18px; max-width: 34em; color: #26343C; }
-  .counts {
-    margin-top: 28px; font-family: var(--mono); font-size: 13px; color: var(--graphite);
-    display: flex; flex-wrap: wrap; gap: 6px 18px;
+  .tabs button:hover { color: var(--paper); }
+  .tabs button[aria-selected="true"] { color: var(--paper); border-bottom-color: var(--mark); }
+
+  .panel {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    margin-top: 10px;
+    padding: 18px 22px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
   }
-  .counts b { color: var(--ink); font-weight: 700; }
-
-  .gate { background: var(--ink); color: var(--paper); border-radius: 14px; padding: 26px 26px 22px; }
-  .gate h2 { font-family: var(--display); font-size: 22px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 4px; }
-  .gate p.sub { font-size: 13px; color: #A9B6BC; margin-bottom: 18px; }
-  .gate ol { list-style: none; display: grid; gap: 6px; }
-  .gate li {
-    display: grid; grid-template-columns: 18px 150px 1fr; gap: 12px; align-items: center;
-    padding: 9px 12px; border-radius: 8px; background: #1A2932; font-size: 13.5px;
+  .panel[hidden] { display: none; }
+  .panel p { margin: 0; overflow-wrap: anywhere; }
+  .panel .name { display: block; color: var(--dim); }
+  .js .panel .name { display: none; }
+  .copy {
+    appearance: none;
+    flex: none;
+    display: none;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--dim);
+    font: inherit;
+    cursor: pointer;
   }
-  .gate li .n { font-family: var(--mono); font-size: 11px; color: #7D8D95; }
-  .gate li strong { font-family: var(--mono); font-weight: 500; font-size: 13px; }
-  .gate li.block strong { color: #F08C82; }
-  .gate li.warn strong { color: #EFC45A; }
-  .gate li.observe strong { color: #6ED3BF; }
-  .gate .foot { margin-top: 14px; font-size: 12.5px; color: #A9B6BC; border-top: 1px solid #2A3A44; padding-top: 12px; }
+  .js .copy { display: block; }
+  .copy:hover { color: var(--mark); }
 
-  .section-head { padding: 56px 0 24px; display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
-  h2.title { font-family: var(--display); font-weight: 800; font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -0.025em; line-height: 1.05; }
-  .section-head p { color: var(--graphite); max-width: 36em; }
-
-  .legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--graphite); }
-  .legend span { display: inline-flex; align-items: center; gap: 7px; }
-
-  .node { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--paper); box-shadow: 0 0 0 1.5px currentColor; background: currentColor; flex: none; }
-  .node.observe { color: var(--observe); }
-  .node.warn { color: var(--warn); }
-  .node.block { color: var(--block); }
-
-  .rail { position: relative; }
-  .rail::before {
-    content: ""; position: absolute; left: var(--rail-x); top: 8px; bottom: 8px; width: 2px;
-    background: var(--ink); transform-origin: top; animation: trace 1.4s cubic-bezier(.2,.7,.2,1) both;
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 9fr);
+    gap: 56px;
+    padding: 72px 0;
+    border-top: 1px solid var(--line);
   }
-  @keyframes trace { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-
-  .stop { display: grid; grid-template-columns: calc(var(--rail-x) - 20px) 40px minmax(0, 1fr); padding: 22px 0; }
-  .stop + .stop { border-top: 1px dashed var(--rule); }
-  .stop .when { text-align: right; padding-top: 1px; }
-  .stop .when .ev { font-family: var(--mono); font-weight: 700; font-size: 13px; display: block; line-height: 1.5; }
-  .stop .when .hint { font-size: 12px; color: var(--graphite); display: block; margin-top: 4px; }
-  .stop .mark { display: flex; justify-content: center; padding-top: 4px; position: relative; z-index: 1; }
-  .stop .body { min-width: 0; }
-  .stop h3 { font-family: var(--display); font-weight: 800; font-size: 21px; letter-spacing: -0.015em; margin-bottom: 6px; }
-  .stop .body > p { color: #26343C; max-width: 44em; }
-
-  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-  .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; }
-  .card h4 { font-family: var(--display); font-weight: 700; font-size: 15px; margin-bottom: 8px; }
-  .card p, .card li { font-size: 13.5px; color: #26343C; }
-  .card ul { list-style: none; display: grid; gap: 6px; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  th { text-align: left; font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--graphite); padding: 0 10px 8px 0; border-bottom: 1px solid var(--rule); }
-  td { padding: 8px 10px 8px 0; border-bottom: 1px solid #DCE2E0; vertical-align: top; }
-  tr:last-child td { border-bottom: 0; }
-  td.effect { white-space: nowrap; }
-
-  .pill { display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
-  .pill.block { background: var(--block-wash); color: var(--block); }
-  .pill.warn { background: var(--warn-wash); color: #7A5700; }
-  .pill.observe { background: var(--observe-wash); color: var(--observe); }
-
-  .steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 16px; counter-reset: step; }
-  .steps li { padding: 14px 16px; border: 1px solid var(--rule); background: var(--surface); position: relative; counter-increment: step; font-size: 13.5px; }
-  .steps li + li { border-left: 0; }
-  .steps li:first-child { border-radius: 10px 0 0 10px; }
-  .steps li:last-child { border-radius: 0 10px 10px 0; }
-  .steps li::before { content: counter(step); font-family: var(--mono); font-size: 11px; color: var(--graphite); display: block; margin-bottom: 4px; }
-  .steps li strong { display: block; font-family: var(--display); font-size: 16px; }
-  .steps.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-
-  .agents { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
-  .agent { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }
-  .agent b { font-family: var(--display); font-size: 15px; display: block; }
-  .agent .role { font-family: var(--mono); font-size: 11px; color: var(--observe); display: block; margin-bottom: 4px; }
-  .agent p { font-size: 12.5px; color: #3A4850; }
-
-  .scout { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
-  .scout span { font-family: var(--mono); font-size: 12px; padding: 3px 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--rule); }
-
-  .ambient { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-  .ambient div { font-size: 13px; color: #3A4850; }
-  .ambient code { display: inline-block; margin-bottom: 3px; }
-
-  .library { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .shelf { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; }
-  .shelf h3 { font-family: var(--display); font-weight: 800; font-size: 17px; margin-bottom: 10px; }
-  .shelf dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 13px; }
-  .shelf dt { font-family: var(--mono); font-size: 12px; font-weight: 700; padding-top: 1px; }
-  .shelf dd { color: #3A4850; }
-  .shelf .more { margin-top: 10px; font-size: 12.5px; color: var(--graphite); }
-
-  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
-
-  .rpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .rpi div { border-top: 3px solid var(--ink); padding-top: 10px; font-size: 13.5px; }
-  .rpi strong { font-family: var(--display); font-size: 17px; display: block; }
-
-  blockquote { font-family: var(--display); font-weight: 700; font-size: clamp(22px, 2.6vw, 32px); line-height: 1.15; letter-spacing: -0.02em; max-width: 26em; }
-  blockquote footer { font-family: var(--body); font-weight: 400; font-size: 14px; color: var(--graphite); margin-top: 10px; letter-spacing: 0; }
-
-  .install { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .term { background: var(--ink); color: var(--paper); border-radius: 10px; padding: 14px 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.7; overflow-x: auto; }
-  .term .label { color: #7D8D95; display: block; margin-bottom: 4px; }
-  .term .c { color: #6ED3BF; }
-
-  .closing { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: start; padding: 56px 0 8px; border-top: 1px solid var(--rule); margin-top: 56px; }
-
-  .foot { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-family: var(--mono); font-size: 12px; color: var(--graphite); }
-
-  @media (max-width: 1000px) {
-    .hero, .closing { grid-template-columns: 1fr; gap: 36px; }
-    .library, .install { grid-template-columns: 1fr 1fr; }
-    .agents, .ambient { grid-template-columns: 1fr 1fr; }
+  .row h2 {
+    margin: 0 0 20px;
+    font-stretch: 75%;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.6;
   }
+  .row h2 .mark { font-weight: 700; white-space: nowrap; }
+  .row p { margin: 0; max-width: 40ch; }
 
-  @media (max-width: 720px) {
-    .page { padding: 0 16px 48px; }
-    :root { --rail-x: 6px; }
-    .stop { grid-template-columns: 26px minmax(0, 1fr); }
-    .stop .mark { grid-column: 1; grid-row: 1; justify-content: flex-start; }
-    .stop .when { grid-column: 2; grid-row: 1; text-align: left; margin-bottom: 8px; }
-    .stop .body { grid-column: 2; }
-    .cols, .split, .library, .install, .agents, .ambient, .rpi { grid-template-columns: 1fr; }
-    .steps, .steps.five { grid-template-columns: 1fr; }
-    .steps li + li { border-left: 1px solid var(--rule); border-top: 0; }
-    .steps li:first-child { border-radius: 10px 10px 0 0; }
-    .steps li:last-child { border-radius: 0 0 10px 10px; }
-    .gate li { grid-template-columns: 18px 1fr; }
-    .gate li span:last-child { grid-column: 2; }
-    .masthead { flex-direction: column; align-items: flex-start; }
-    td.effect { white-space: normal; }
+  .ex {
+    margin: 0;
+    padding: 10px 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow-x: auto;
   }
+  .ex > div {
+    display: grid;
+    grid-template-columns: 9.5em minmax(0, 1fr);
+    gap: 18px;
+    padding: 11px 22px;
+  }
+  .ex dt { color: var(--dim); }
+  .ex dd { margin: 0; overflow-wrap: anywhere; }
 
+  .guards { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .guards caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .guards th, .guards td { padding: 11px 14px; text-align: left; vertical-align: top; font-weight: 400; white-space: nowrap; }
+  .ex-table { padding: 6px 12px; }
+  .guards th:first-child { padding-left: 10px; }
+  .guards td:last-child, .guards th:last-child { padding-right: 10px; }
+  .guards thead th { color: var(--dim); border-bottom: 1px solid var(--line); }
+  .guards tbody th { color: var(--dim); }
+  .guards tbody tr + tr th, .guards tbody tr + tr td { border-top: 1px solid var(--line); }
+
+  .row .note { margin: 16px 0 0; color: var(--dim); max-width: none; }
+  .note code { display: block; }
+
+  .more { padding: 72px 0 40px; border-top: 1px solid var(--line); }
+  .more h2 { margin: 0 0 16px; font-stretch: 75%; font-size: 1.3rem; font-weight: 700; line-height: 1.6; }
+  .more p { margin: 0; max-width: 62ch; }
+  .more .links { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 24px; }
+
+  .foot { padding: 28px 0 56px; color: var(--dim); }
+  .foot p { margin: 0; }
+  .foot a { color: var(--dim); }
+  .foot a:hover { color: var(--mark); }
+
+  /* One motion: the highlighter crosses the headline once, on load. */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero h1 .mark {
+      background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 0% 100%, var(--paper);
+      animation: sweep 0.75s var(--ease) forwards;
+    }
+    .hero h1 .mark:nth-of-type(1) { animation-delay: 0.3s; }
+    .hero h1 .mark:nth-of-type(2) { animation-delay: 0.6s; }
+    .hero h1 .mark:nth-of-type(3) { animation-delay: 0.9s; }
+    @keyframes sweep {
+      to { background-size: 100% 100%; }
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .rail::before { animation: none; }
+    html { scroll-behavior: auto; }
+  }
+
+  /* Two columns only where the guard table fits beside the text. */
+  @media (max-width: 1119px) {
+    .row { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    .row p { max-width: 62ch; }
+  }
+
+  @media (max-width: 820px) {
+    .wrap { padding: 0 20px; }
+    .top { padding: 20px 0; }
+    .hero { padding: 32px 0 64px; }
+    .row { padding: 56px 0; }
+    .ex > div { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 11px 18px; }
+    .panel { padding: 16px 18px; }
+    .guards, .guards tbody, .guards tr, .guards th, .guards td { display: block; }
+    .guards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .guards { font-size: inherit; }
+    .guards th, .guards td, .guards th:first-child, .guards td:last-child { padding: 3px 6px; white-space: normal; }
+    .guards tbody tr { padding: 10px 0; }
+    .guards tbody tr + tr { border-top: 1px solid var(--line); }
+    .guards tbody tr + tr th, .guards tbody tr + tr td { border-top: 0; }
+    .guards td::before { content: attr(data-label) " "; color: var(--dim); }
+  }
+
+  @media (max-width: 480px) {
+    .top nav a + a { display: none; }
+  }
+
+  @media (max-width: 380px) {
+    .row h2 .mark { white-space: normal; }
   }
 </style>
 </head>
 <body>
-<div class="page">
+<div class="wrap">
 
-  <header class="masthead">
-    <div class="prompt"><span>&#10095;</span> pro-workflow <span style="color:var(--graphite); font-weight:400;">v3.4.0 &middot; September 2026</span></div>
-    <nav>
+  <header class="top">
+    <a class="brand" href="https://github.com/rohitg00/pro-workflow">
+      <svg viewBox="0 0 128 128" aria-hidden="true">
+        <rect width="128" height="128" rx="24" fill="#ff8a1f"/>
+        <g transform="translate(64,64)" fill="none" stroke="#0b0b0a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M-30,-20 L-10,-20 L0,-10 L10,-20 L30,-20"/>
+          <path d="M-20,-10 L-20,15 Q-20,25 -10,25 L10,25 Q20,25 20,15 L20,-10"/>
+          <circle cx="-10" cy="5" r="4" fill="#0b0b0a" stroke="none"/>
+          <circle cx="10" cy="5" r="4" fill="#0b0b0a" stroke="none"/>
+          <path d="M-8,15 Q0,22 8,15"/>
+        </g>
+      </svg>
+      pro-workflow
+    </a>
+    <nav aria-label="Project links">
       <a href="https://github.com/rohitg00/pro-workflow">GitHub</a>
-      <a href="https://rohitg00-pro-workflow.mintlify.app/">Docs</a>
-      <a href="https://www.npmjs.com/package/pro-workflow">npm</a>
+      <a href="https://github.com/rohitg00/pro-workflow/blob/main/skills/skill-router/SKILL.md">Workflow guide</a>
     </nav>
   </header>
 
-  <section class="hero">
-    <div>
-      <div class="eyebrow">Claude Code plugin &middot; open source</div>
-      <h1>Claude Code that <em>learns</em> from your corrections and checks its own work.</h1>
-      <p class="lede">pro-workflow is a set of hooks, skills, and agents distilled from how power users ship. This page follows one session from start to finish and shows where each part runs.</p>
-      <div class="counts">
-        <span><b>41</b> skills</span><span><b>8</b> agents</span><span><b>22</b> hook events</span><span><b>23</b> commands</span><span><b>37</b> scripts</span><span><b>12</b> rules</span><span><b>3</b> contexts</span><span><b>14</b> guides</span>
-      </div>
-    </div>
+  <main>
+    <section class="hero">
+      <h1>Claude Code that<br><a class="mark" href="#remember">remembers your corrections</a>,<br><a class="mark" href="#check">checks before it acts</a> and<br><a class="mark" href="#resume">picks up where you stopped</a>.</h1>
+      <p class="lede">A plugin with skills, hooks and a local database. Open source, MIT license.</p>
 
-    <aside class="gate" aria-labelledby="gate-title">
-      <h2 id="gate-title">Why auto mode still prompts</h2>
-      <p class="sub">Claude Code checks every tool call in this order. The first match decides.</p>
-      <ol>
-        <li class="block"><span class="n">1</span><strong>deny rule</strong><span>Blocked, every time</span></li>
-        <li class="warn"><span class="n">2</span><strong>ask rule</strong><span>Prompts you, even in auto mode</span></li>
-        <li class="observe"><span class="n">3</span><strong>narrow allow</strong><span>Runs, no classifier</span></li>
-        <li class="observe"><span class="n">4</span><strong>classifier</strong><span>Judges it against your <code style="background:#23343E; border-color:#2F4350; color:inherit;">autoMode</code> rules</span></li>
-        <li class="warn"><span class="n">5</span><strong>fallback</strong><span>3 blocks in a row or 20 in a session turn prompts back on</span></li>
-      </ol>
-      <p class="foot">A hook that exits 2 by mistake counts as a block. v3.4 fixes the hooks that did that and teaches the permission tools to prefer <code style="background:#23343E; border-color:#2F4350; color:inherit;">autoMode</code> over ask rules.</p>
-    </aside>
-  </section>
-
-  <div class="section-head">
-    <h2 class="title">One session, start to finish</h2>
-    <div class="legend" aria-label="What each hook can do">
-      <span><i class="node observe"></i>Observes and records</span>
-      <span><i class="node warn"></i>Warns Claude or you</span>
-      <span><i class="node block"></i>Can block the action</span>
-    </div>
-  </div>
-
-  <div class="rail">
-
-    <article class="stop">
-      <div class="when"><span class="ev">Setup</span><span class="ev">SessionStart</span><span class="hint">Session opens</span></div>
-      <div class="mark"><i class="node observe"></i></div>
-      <div class="body">
-        <h3>Load what you taught it last time</h3>
-        <p><code>session-start</code> loads recent learnings from the SQLite store and shows session stats. <code>setup-hook</code> detects the project type.</p>
-        <div class="cols">
-          <div class="card">
-            <h4>Split memory</h4>
-            <table>
-              <tr><td><code>CLAUDE.md</code></td><td>Entry point, imports the rest</td></tr>
-              <tr><td><code>AGENTS.md</code></td><td>Workflow rules</td></tr>
-              <tr><td><code>SOUL.md</code></td><td>Style preferences</td></tr>
-              <tr><td><code>LEARNED.md</code></td><td>Filled in from your corrections</td></tr>
-            </table>
-          </div>
-          <div class="card">
-            <h4>Context modes</h4>
-            <table>
-              <tr><td><b>Dev</b></td><td>Code first, iterate quickly</td></tr>
-              <tr><td><b>Review</b></td><td>Security focus, read-only audit</td></tr>
-              <tr><td><b>Research</b></td><td>Explore broadly, summarize findings</td></tr>
-            </table>
-          </div>
+      <div class="install">
+        <div class="tabs" role="tablist" aria-label="Ways to install">
+          <button type="button" role="tab" id="tab-agent" aria-controls="panel-agent" aria-selected="true">Agent</button>
+          <button type="button" role="tab" id="tab-terminal" aria-controls="panel-terminal" aria-selected="false" tabindex="-1">Terminal</button>
+          <button type="button" role="tab" id="tab-other" aria-controls="panel-other" aria-selected="false" tabindex="-1">Other agents</button>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-agent" aria-labelledby="tab-agent">
+          <p><span class="name">Agent</span><span id="copy-agent">Set up pro-workflow from https://github.com/rohitg00/pro-workflow and run its doctor check.</span></p>
+          <button type="button" class="copy" data-copy="copy-agent" aria-live="polite">copy</button>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-terminal" aria-labelledby="tab-terminal">
+          <p><span class="name">Terminal</span><code id="copy-terminal">claude plugin marketplace add rohitg00/pro-workflow<br>claude plugin install pro-workflow@pro-workflow</code></p>
+          <button type="button" class="copy" data-copy="copy-terminal" aria-live="polite">copy</button>
+        </div>
+        <div class="panel" role="tabpanel" id="panel-other" aria-labelledby="tab-other">
+          <p><span class="name">Other agents</span><code id="copy-other">npx skills add rohitg00/pro-workflow --list</code></p>
+          <button type="button" class="copy" data-copy="copy-other" aria-live="polite">copy</button>
         </div>
       </div>
-    </article>
+    </section>
 
-    <article class="stop">
-      <div class="when"><span class="ev">UserPromptSubmit</span><span class="hint">You send a message</span></div>
-      <div class="mark"><i class="node warn"></i></div>
-      <div class="body">
-        <h3>Notice a correction, pull in what it knows</h3>
-        <p><code>prompt-submit</code> spots corrections like &ldquo;don&rsquo;t do that again&rdquo; and suggests <code>/learn</code>, and loads relevant wiki pages. <code>drift-detector</code> restates your original goal when, after 6 or more edits, a new prompt looks unrelated to it.</p>
-        <ol class="steps" aria-label="Self-correction loop">
-          <li><strong>Correct</strong>You fix a mistake</li>
-          <li><strong>Propose</strong>Claude drafts a <code>[LEARN]</code> rule</li>
-          <li><strong>Approve</strong>You confirm it</li>
-          <li><strong>Persist</strong>Saved to <code>LEARNED.md</code> and the database</li>
-        </ol>
-        <div class="cols">
-          <div class="card">
-            <h4>Optional: System 1 classifier</h4>
-            <p>Turn on Laya (local) or Jev (hosted) to catch corrections the keyword check misses, in tens of milliseconds. Off by default. It only suggests <code>/learn</code>; it never allows or denies anything.</p>
-          </div>
-          <div class="card">
-            <h4>Knowledge plane</h4>
-            <p>Research wikis in the same SQLite store with full-text search, built by <code>wiki-builder</code> and grown by a budget-capped research loop over web, arXiv, and GitHub.</p>
-          </div>
-        </div>
+    <section class="row" id="remember">
+      <div>
+        <h2><span class="mark">Remembers your corrections</span></h2>
+        <p>Fix a mistake once. The plugin saves the rule and gives it back before the next edit to that code.</p>
       </div>
-    </article>
+      <div>
+        <dl class="ex">
+          <div><dt>you</dt><dd>The retry must reuse the same idempotency key.</dd></div>
+          <div><dt>save it</dt><dd><code>/pro-workflow:learn save</code></dd></div>
+          <div><dt>the rule</dt><dd><span class="mark">[LEARN] Testing: Reuse the same idempotency key when retrying a payment after a timeout.</span></dd></div>
+          <div><dt>kept in</dt><dd><code>~/.pro-workflow/data.db</code></dd></div>
+          <div><dt>next session</dt><dd><code>/pro-workflow:replay idempotency</code></dd></div>
+        </dl>
+        <p class="note">You approve the rule before the plugin saves it. The database is a local SQLite file.</p>
+      </div>
+    </section>
 
-    <article class="stop">
-      <div class="when"><span class="ev">PreToolUse</span><span class="hint">Before each tool call</span></div>
-      <div class="mark"><i class="node block"></i></div>
-      <div class="body">
-        <h3>Check the action before it runs</h3>
-        <p>The only stop that can block. Every blocker in v3.4 parses the real command first, so heredocs and quoted text no longer trip it.</p>
-        <div class="card" style="margin-top:16px;">
-          <table>
-            <tr><th>When Claude calls</th><th>Script</th><th>What happens</th><th>Effect</th></tr>
-            <tr><td><code>Bash</code></td><td><code>git-blast-radius</code></td><td>Stops destructive git: force-pushes, hard resets, branch deletes, history rewrites</td><td class="effect"><span class="pill block">blocks</span></td></tr>
-            <tr><td><code>Bash</code></td><td><code>commit-validate</code></td><td>Requires a conventional commit message on a real <code>git commit</code></td><td class="effect"><span class="pill block">blocks</span></td></tr>
-            <tr><td><code>Edit</code> <code>Write</code></td><td><code>secret-scan</code></td><td>Refuses to write keys, tokens, or secret-like files</td><td class="effect"><span class="pill block">blocks</span></td></tr>
-            <tr><td><code>Read</code></td><td><code>reread-tracker</code></td><td>Tells Claude it already read an unchanged file. Blocking is opt-in</td><td class="effect"><span class="pill warn">warns</span></td></tr>
-            <tr><td><code>Edit</code> <code>Write</code></td><td><code>read-before-write</code></td><td>Flags edits to files Claude has not read</td><td class="effect"><span class="pill warn">warns</span></td></tr>
-            <tr><td><code>Edit</code> <code>Write</code></td><td><code>quality-gate</code></td><td>Calls a review checkpoint every few edits</td><td class="effect"><span class="pill warn">warns</span></td></tr>
-            <tr><td><code>Bash</code></td><td><code>pre-commit-check</code> <code>pre-push-check</code></td><td>Reminds Claude to lint, typecheck, and test first</td><td class="effect"><span class="pill warn">warns</span></td></tr>
-            <tr><td>any tool</td><td><code>tool-call-budget</code></td><td>Suggests wrapping up as tool calls pile up</td><td class="effect"><span class="pill warn">warns</span></td></tr>
+    <section class="row" id="check">
+      <div>
+        <h2><span class="mark">Checks before it acts</span></h2>
+        <p>Hooks read each command before it runs. Three guards block bad commit messages, destructive Git commands and writes to secret files.</p>
+      </div>
+      <div>
+        <div class="ex ex-table">
+          <table class="guards">
+            <caption>What each guard lets through and what it blocks</caption>
+            <thead>
+              <tr><th scope="col">guard</th><th scope="col">runs</th><th scope="col">blocked</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">commit-validate</th>
+                <td data-label="runs"><code>git commit -m "fix: retry"</code></td>
+                <td data-label="blocked"><span class="mark">git commit -m "retry"</span></td>
+              </tr>
+              <tr>
+                <th scope="row">git-blast-radius</th>
+                <td data-label="runs"><code>git status</code></td>
+                <td data-label="blocked"><span class="mark">git reset --hard</span></td>
+              </tr>
+              <tr>
+                <th scope="row">secret-scan</th>
+                <td data-label="runs"><code>write notes.md</code></td>
+                <td data-label="blocked"><span class="mark">write .env</span></td>
+              </tr>
+            </tbody>
           </table>
         </div>
+        <p class="note">These six inputs are the plugin's own offline check. <code>node scripts/check-local-workflow.js</code></p>
       </div>
-    </article>
+    </section>
 
-    <article class="stop">
-      <div class="when"><span class="ev">PermissionRequest</span><span class="ev">PermissionDenied</span><span class="hint">A prompt or a denial</span></div>
-      <div class="mark"><i class="node observe"></i></div>
-      <div class="body">
-        <h3>Record why it asked</h3>
-        <p>Each prompt and denial is logged. <b>permission-analyst</b> and <code>/permission-tuner</code> read those logs with the transcript&rsquo;s <code>toolDenialKind</code> and suggest the smallest fix: a narrower ask rule, a hook repair, or an <code>autoMode</code> entry.</p>
+    <section class="row" id="resume">
+      <div>
+        <h2><span class="mark">Picks up where you stopped</span></h2>
+        <p>A handoff note records the goal, the checks that ran and a fingerprint of the checkout. The next session compares the checkout with the note first.</p>
       </div>
-    </article>
-
-    <article class="stop">
-      <div class="when"><span class="ev">PostToolUse</span><span class="ev">PostToolUseFailure</span><span class="hint">After each tool call</span></div>
-      <div class="mark"><i class="node warn"></i></div>
-      <div class="body">
-        <h3>Look at what just changed</h3>
-        <p><code>post-edit-check</code> flags leftover <code>console.log</code> calls and other issues in edited files. <code>test-failure-check</code> turns a failing test into a learning. <code>reread-tracker</code> records each completed read, and <code>tool-failure</code> tracks errors.</p>
+      <div>
+        <dl class="ex">
+          <div><dt>you stop</dt><dd><code>/pro-workflow:handoff</code></dd></div>
+          <div><dt>the note</dt><dd>Resume the checkout retry fix. The timeout test passed before the last edit to the retry loop. Inspect the current diff and rerun that test.</dd></div>
+          <div><dt>you return</dt><dd><code>/pro-workflow:handoff</code> with the note</dd></div>
+          <div><dt>matched</dt><dd>The checkout is the same. Continue with the next task.</dd></div>
+          <div><dt><span class="mark">changed</span></dt><dd>The checkout moved. Rerun the affected checks before you trust the earlier results.</dd></div>
+        </dl>
       </div>
-    </article>
+    </section>
 
-    <article class="stop">
-      <div class="when"><span class="ev">SubagentStart</span><span class="ev">SubagentStop</span><span class="ev">TaskCreated</span><span class="ev">TaskCompleted</span><span class="ev">TeammateIdle</span><span class="hint">Work is handed off</span></div>
-      <div class="mark"><i class="node observe"></i></div>
-      <div class="body">
-        <h3>Eight agents, each with one job</h3>
-        <p>Lifecycle hooks log each agent and task, check task quality, and flag idle teammates.</p>
-        <div class="agents">
-          <div class="agent"><span class="role">read-only</span><b>Planner</b><p>Breaks work into steps. Reads and proposes, never edits.</p></div>
-          <div class="agent"><span class="role">quality gate</span><b>Reviewer</b><p>Logic, edge cases, errors, security, performance, tests.</p></div>
-          <div class="agent"><span class="role">confidence gate</span><b>Scout</b><p>Scores readiness 0 to 100 in an isolated worktree.</p></div>
-          <div class="agent"><span class="role">multi-phase</span><b>Orchestrator</b><p>Research, plan, implement, review, with <code>/develop</code>.</p></div>
-          <div class="agent"><span class="role">hypothesis-driven</span><b>Debugger</b><p>Reproduces, finds the root cause, verifies the fix.</p></div>
-          <div class="agent"><span class="role">token-aware</span><b>Context Engineer</b><p>Audits CLAUDE.md size, skill overhead, MCP tool count.</p></div>
-          <div class="agent"><span class="role">auto-mode aware</span><b>Permission Analyst</b><p>Turns denials into narrow rules and <code>autoMode</code> entries.</p></div>
-          <div class="agent"><span class="role">spend</span><b>Cost Analyst</b><p>Token use, cache hits, model choice.</p></div>
-        </div>
-        <p style="margin-top:14px; font-size:13.5px; color:#26343C;"><b>Scout scores five areas, 20 points each:</b></p>
-        <div class="scout"><span>scope clarity</span><span>pattern familiarity</span><span>dependencies</span><span>edge cases</span><span>test strategy</span><span class="pill observe" style="border:0;">GO at 70+</span><span class="pill warn" style="border:0;">HOLD below 70</span></div>
+    <section class="more">
+      <h2>More in the library</h2>
+      <p>Skills for planning, review, scheduled maintenance, research wikis and context control. The workflow guide lists each skill by task.</p>
+      <div class="links">
+        <a href="https://github.com/rohitg00/pro-workflow/blob/main/skills/skill-router/SKILL.md">Workflow guide</a>
+        <a href="https://github.com/rohitg00/pro-workflow#readme">README</a>
+        <a href="https://github.com/rohitg00/pro-workflow/issues">Report an issue</a>
       </div>
-    </article>
-
-    <article class="stop">
-      <div class="when"><span class="ev">PreCompact</span><span class="ev">PostCompact</span><span class="hint">Context fills up</span></div>
-      <div class="mark"><i class="node observe"></i></div>
-      <div class="body">
-        <h3>Keep the thread through compaction</h3>
-        <p><code>pre-compact</code> saves edit and prompt counts and the current goal; <code>post-compact</code> restores them from the summary.</p>
-        <div class="card" style="margin-top:16px;">
-          <table>
-            <tr><th>Context rule</th><th>Why</th></tr>
-            <tr><td>Read before you edit</td><td>Understand the code first</td></tr>
-            <tr><td>Compact at task boundaries</td><td>Free the token budget cleanly</td></tr>
-            <tr><td>Fewer than 10 MCP servers, 80 tools</td><td>Less noise in every request</td></tr>
-            <tr><td>Use subagents for reading-heavy work</td><td>Protect the main context</td></tr>
-            <tr><td>Keep CLAUDE.md under 150 lines</td><td>Avoid instruction drift</td></tr>
-          </table>
-        </div>
-      </div>
-    </article>
-
-    <article class="stop">
-      <div class="when"><span class="ev">Stop</span><span class="ev">StopFailure</span><span class="hint">Claude finishes a turn</span></div>
-      <div class="mark"><i class="node warn"></i></div>
-      <div class="body">
-        <h3>Capture the lesson before it is lost</h3>
-        <p><code>learn-capture</code> saves any <code>[LEARN]</code> block Claude wrote to the database. <code>session-check</code> adds reminders based on what happened. <code>stop-failure</code> names the API error when a turn fails: rate limit, overload, auth, or server error.</p>
-      </div>
-    </article>
-
-    <article class="stop">
-      <div class="when"><span class="ev">SessionEnd</span><span class="hint">Session closes</span></div>
-      <div class="mark"><i class="node observe"></i></div>
-      <div class="body">
-        <h3>Wrap up with intention</h3>
-        <p><code>session-end</code> saves the session&rsquo;s stats. The <code>/wrap-up</code> ritual closes the loop:</p>
-        <ol class="steps five" aria-label="Wrap-up ritual">
-          <li><strong>Audit</strong><code>git status</code>, uncommitted work, TODOs</li>
-          <li><strong>Check</strong>Lint, typecheck, tests</li>
-          <li><strong>Learn</strong>Mistakes and patterns</li>
-          <li><strong>Next</strong>Blockers and what&rsquo;s next</li>
-          <li><strong>Hand off</strong>A one-paragraph summary</li>
-        </ol>
-      </div>
-    </article>
-
-    <article class="stop">
-      <div class="when"><span class="ev">ConfigChange</span><span class="ev">CwdChanged</span><span class="ev">FileChanged</span><span class="ev">Notification</span><span class="hint">Any time</span></div>
-      <div class="mark"><i class="node observe"></i></div>
-      <div class="body">
-        <h3>Watch the surroundings</h3>
-        <div class="ambient">
-          <div><code>config-watcher</code><br>Spots settings drift</div>
-          <div><code>cwd-changed</code><br>Loads environment on <code>cd</code></div>
-          <div><code>file-changed</code><br>Reacts to <code>.env</code>, <code>package.json</code>, and other config files</div>
-          <div><code>notification-handler</code><br>Logs prompts waiting for you</div>
-        </div>
-      </div>
-    </article>
-
-  </div>
-
-  <div class="section-head">
-    <h2 class="title">Between sessions</h2>
-    <p>Skills you call on demand, and the habits the hooks reinforce.</p>
-  </div>
-
-  <div class="library">
-    <div class="shelf">
-      <h3>Ship</h3>
-      <dl>
-        <dt>smart-commit</dt><dd>Quality gates, then a conventional commit</dd>
-        <dt>deslop</dt><dd>Strip AI code slop before commit</dd>
-        <dt>llm-gate</dt><dd>AI-powered quality gates</dd>
-        <dt>auto-setup</dt><dd>Configure quality gates for the project</dd>
-        <dt>parallel-worktrees</dt><dd>Zero dead time with <code>claude -w</code></dd>
-        <dt>orchestrate</dt><dd>Multi-phase feature workflow</dd>
-      </dl>
-    </div>
-    <div class="shelf">
-      <h3>Remember</h3>
-      <dl>
-        <dt>learn-rule</dt><dd>Persist a correction, scoped to a wiki</dd>
-        <dt>replay-learnings</dt><dd>Surface relevant past patterns</dd>
-        <dt>wrap-up</dt><dd>Session ritual with learning capture</dd>
-        <dt>session-handoff</dt><dd>Resume notes for next time</dd>
-        <dt>insights</dt><dd>Analytics, heatmaps, trends</dd>
-        <dt>file-watcher</dt><dd>Workflows that react to file changes</dd>
-      </dl>
-    </div>
-    <div class="shelf">
-      <h3>Research</h3>
-      <dl>
-        <dt>wiki-builder</dt><dd>Full-text research wikis, 9 flavors</dd>
-        <dt>wiki-query</dt><dd>BM25 retrieval, related pages, hybrid search</dd>
-        <dt>wiki-research-loop</dt><dd>Budget-capped research over web, arXiv, GitHub</dd>
-        <dt>wiki-viewer</dt><dd>Single-file HTML viewer with link graph</dd>
-        <dt>llm-council</dt><dd>Three-phase multi-LLM deliberation</dd>
-        <dt>survey-generator</dt><dd>Literature survey written to a wiki page</dd>
-      </dl>
-    </div>
-    <div class="shelf">
-      <h3>Budget</h3>
-      <dl>
-        <dt>context-optimizer</dt><dd>Token management and MCP audit</dd>
-        <dt>compact-guard</dt><dd>Protect context through compaction</dd>
-        <dt>cost-tracker</dt><dd>Session cost awareness and budgets</dd>
-        <dt>mcp-audit</dt><dd>MCP overhead analysis</dd>
-        <dt>permission-tuner</dt><dd>Fewer prompts, safely</dd>
-      </dl>
-    </div>
-    <div class="shelf" style="grid-column: span 2;">
-      <h3>Pick the model for the task</h3>
-      <table>
-        <tr><th>Task</th><th>Model</th><th>Effort</th></tr>
-        <tr><td>Quick fixes, read-only exploration</td><td>Haiku 4.5</td><td class="mono">low</td></tr>
-        <tr><td>Features</td><td>Sonnet 5</td><td class="mono">high</td></tr>
-        <tr><td>Refactors and architecture</td><td>Opus 5.5</td><td class="mono">xhigh</td></tr>
-        <tr><td>Long-horizon work</td><td>Fable 5.1</td><td class="mono">high</td></tr>
-      </table>
-      <p class="more">Also in the library: skill-router, tdd, domain-modeling, design-engineering, writing-guidelines, improve-architecture, context-engineering, batch-orchestration, thoroughness-scoring, sprint-status, agent-teams, safe-mode, token-efficiency, skill-optimizer, bug-capture, module-map, and more. 41 skills in all.</p>
-    </div>
-  </div>
-
-  <div class="split">
-    <div class="card">
-      <h4>The eight patterns</h4>
-      <table>
-        <tr><td><b>Self-correction</b></td><td>Claude learns from your corrections</td></tr>
-        <tr><td><b>Parallel worktrees</b></td><td>No waiting on builds or tests</td></tr>
-        <tr><td><b>Wrap-up ritual</b></td><td>End each session with intention</td></tr>
-        <tr><td><b>Split memory</b></td><td>Modular CLAUDE.md for big projects</td></tr>
-        <tr><td><b>80/20 review</b></td><td>Review at checkpoints, not every change</td></tr>
-        <tr><td><b>Model selection</b></td><td>Route by task and effort</td></tr>
-        <tr><td><b>Context discipline</b></td><td>Spend the context budget on purpose</td></tr>
-        <tr><td><b>Learning log</b></td><td>Write down what each session taught</td></tr>
-      </table>
-    </div>
-    <div class="card">
-      <h4>Research, plan, implement</h4>
-      <div class="rpi">
-        <div><strong>Research</strong>Scout scores readiness and returns GO or HOLD.</div>
-        <div><strong>Plan</strong>Planner turns requirements into steps.</div>
-        <div><strong>Implement</strong>Phased commits; Reviewer checks each one.</div>
-      </div>
-      <p style="margin-top:14px; font-size:13.5px; color:#26343C;">Each phase has to pass its gate before the next starts. Commands, agents, and skills chain the same way: a command starts an agent, the agent runs skills, and agents hand off through <code>Task</code>, never directly.</p>
-    </div>
-  </div>
-
-  <section class="closing">
-    <blockquote>
-      &ldquo;80% of my code is written by AI, 20% is spent reviewing and correcting it.&rdquo;
-      <footer>Andrej Karpathy. pro-workflow is built for the 20%.</footer>
-    </blockquote>
-    <div>
-      <div class="eyebrow">Install</div>
-      <div class="install" style="grid-template-columns: 1fr;">
-        <div class="term"><span class="label"># Claude Code</span><span class="c">/plugin marketplace add</span> rohitg00/pro-workflow<br><span class="c">/plugin install</span> pro-workflow@pro-workflow</div>
-        <div class="term"><span class="label"># Cursor</span><span class="c">/add-plugin</span> pro-workflow</div>
-        <div class="term"><span class="label"># 32+ agents, including Codex</span><span class="c">npx skills add</span> rohitg00/pro-workflow</div>
-      </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
   <footer class="foot">
-    <span>By Rohit Ghumare &middot; github.com/rohitg00/pro-workflow</span>
-    <span>Patterns from Boris Cherny, Andrej Karpathy, and Claude Code power users</span>
+    <p>By <a href="https://github.com/rohitg00">Rohit Ghumare</a>. Patterns from Boris Cherny, Andrej Karpathy and Claude Code power users.</p>
   </footer>
 
 </div>
+<script>
+  document.documentElement.classList.add('js');
+
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function select(tab) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    }
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (event) => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      next.focus();
+      select(next);
+    });
+  });
+  select(tabs[0]);
+
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const source = document.getElementById(button.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(source.innerText);
+        button.textContent = 'copied';
+      } catch {
+        // No clipboard access: select the text so that the copy keys work.
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        button.textContent = 'selected';
+      }
+      setTimeout(() => { button.textContent = 'copy'; }, 1600);
+    });
+  }
+</script>
 </body>
 </html>
