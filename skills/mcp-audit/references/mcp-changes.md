@@ -8,7 +8,7 @@ Checked against the Claude Code MCP documentation and the MCP specification on 2
 |---|---|
 | Tool search is on by default | Tool definitions load on demand. A count of servers or tools is no longer a useful limit. |
 | `alwaysLoad` on a server entry | `true` loads the server's tools upfront. `false` keeps them deferred (v2.1.287). |
-| claude.ai connectors | One connection reaches local sessions, cloud sessions and Project threads. `claude mcp add --web` adds one (v2.1.330). |
+| claude.ai connectors | One connection reaches local sessions, cloud sessions and Project threads. `claude mcp add --web` adds one (v2.1.335). |
 | On and off switch in `/mcp` | Turns a server off for a project and keeps its configuration. |
 | MCP tasks | A server runs a long job itself while Claude continues to work (v2.1.304). |
 | MCP events, public beta | Claude subscribes to a server event and starts work when it arrives (v2.1.345). |

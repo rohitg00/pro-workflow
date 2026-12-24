@@ -35,11 +35,11 @@ Let evidence end a task. A fixed number of tool calls ends exhaustive work too e
 | Task Type | Stop When |
 |-----------|-----------|
 | Quick fix / lookup | The check passes or the answer is confirmed |
-| Bug fix | The failing case passes and a nearby case still passes |
-| Measured target (build time, page load, flaky suite) | The measurement meets the target |
+| Bug fix | The failing case passes, a nearby case still passes and the project checks pass |
+| Measured target (build time, page load, flaky suite) | The measurement meets the target and the behavior checks still pass |
 | Exploration / research | The question has an answer with its source |
 
-Two failed attempts at the same fix show that the approach is wrong. Read the error again and change the approach. At a milestone, commit progress and decide whether to continue or start fresh.
+Two failed attempts at the same fix show that the approach is wrong. Read the error again and change the approach. At a milestone, decide whether to continue or start fresh. Commit only when the request or the project instructions allow it.
 
 ## One-Pass Coding Discipline
 

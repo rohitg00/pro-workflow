@@ -48,7 +48,7 @@ The example pair comes from [Boris Cherny's December 2026 thread](https://x.com/
 
 ## Verification
 
-Give Claude a way to test its work end to end: a browser, a simulator, or a container that runs the service. In Claude Code, `/verify` builds and runs the app to confirm a change. It records the steps that worked in `.claude/skills/verify/SKILL.md` at the repository root, or in the package directory in a monorepo. With a project `verify` skill in place, Claude Code runs it before each commit, except for changes to docs or tests.
+Give Claude a way to test its work end to end: a browser, a simulator, or a container that runs the service. In Claude Code, `/verify` builds and runs the app to confirm a change. It records the steps that worked in `.claude/skills/verify/SKILL.md` at the repository root, or in the package directory in a monorepo. When a session starts with a project `verify` skill in place, Claude Code tells Claude to run it before each commit, except for changes to docs or tests. This needs v2.1.286 or later.
 
 ## Scheduled maintenance
 

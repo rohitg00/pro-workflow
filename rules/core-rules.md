@@ -21,7 +21,7 @@ Universal rules for any project. Add to CLAUDE.md or use as reference.
 - Compact at milestones
 - Connect the tools the work needs. Remove duplicate or untrusted MCP servers
 - One-pass discipline: write complete solution, test, stop if green
-- Stop on evidence: the check passes, or the measured target is met
+- Stop on evidence: the requested outcome holds and each applicable check passes
 
 ## Learning
 - Capture corrections: [LEARN] Category: Rule

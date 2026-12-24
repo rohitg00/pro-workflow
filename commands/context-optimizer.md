@@ -19,7 +19,7 @@ Diagnose and fix context window problems.
    /mcp
    ```
    - Read the MCP tools line in `/context`. Deferred tools cost little until Claude uses them
-   - Turn off servers that duplicate another one or that load many tools upfront
+   - Turn off a server that duplicates another one. For a server that the task needs, change how its tools load
 
    **CLAUDE.md size:**
    - Root CLAUDE.md should be < 60 lines, < 150 max
@@ -31,7 +31,7 @@ Diagnose and fix context window problems.
    | Problem | Fix |
    |---------|-----|
    | High context usage | `/compact` with focus on current task |
-   | MCP tools loaded upfront | Remove `alwaysLoad`, or turn off the duplicate server in `/mcp` |
+   | MCP tools loaded upfront | Remove `alwaysLoad` from the server entry. Check that `ENABLE_TOOL_SEARCH` is not `false`. Turn off a duplicate server in `/mcp` |
    | Bloated CLAUDE.md | Split into modular files |
    | Heavy exploration in main session | Delegate to subagents |
    | Vague prompts causing broad searches | Scope prompts with paths and constraints |

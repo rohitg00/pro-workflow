@@ -8,10 +8,10 @@ Set up parallel Claude Code sessions using git worktrees.
 
 ## Before You Create a Worktree
 
-A worktree is for work that needs this machine. For other work in Claude Code, a cloud session needs no local checkout:
+A worktree is for work that needs this machine. For other work in Claude Code, a cloud session runs on a fresh clone of the repository:
 
 - A large task, or a stream of related tasks: a Project, in the desktop app Code tab or at claude.ai/code
-- One task: `claude --cloud "<task>"`
+- One task: `claude --cloud "<task>"` from the repository after you push your commits, or claude.ai/code without a local checkout
 - Recurring maintenance: `/schedule`
 
 ## Native Worktree Mode (Claude Code 2.1.49+)

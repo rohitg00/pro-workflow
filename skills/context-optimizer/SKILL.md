@@ -88,7 +88,7 @@ The main session stays clean while subagents handle the volume.
 - One-pass coding: complete solution, test once, stop if green
 - Read before write: never modify unread files
 - No re-reads: don't re-read unchanged files
-- Stop on evidence: the check passes or the measured target is met
+- Stop on evidence: the requested outcome holds and each applicable check passes
 - Never iterate more than twice on the same failure
 
 ### Task Profiles

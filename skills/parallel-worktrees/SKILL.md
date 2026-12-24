@@ -10,12 +10,12 @@ A worktree gives each local session its own checkout, so two sessions do not edi
 
 ## Choose Where the Work Runs
 
-Check this table before you create a worktree. In Claude Code, a cloud session needs no local checkout and continues when the laptop is closed.
+Check this table before you create a worktree. In Claude Code, a cloud session runs on a fresh clone of the repository and continues when the laptop is closed.
 
 | Work | Run it in |
 |------|-----------|
 | A large task, or a stream of related tasks | A Project, in the desktop app Code tab or at claude.ai/code. It runs parallel cloud threads |
-| One task that does not need this machine | A cloud session: `claude --cloud "<task>"` |
+| One task that does not need this machine | A cloud session: `claude --cloud "<task>"` from the repository after you push your commits, or claude.ai/code |
 | Recurring maintenance | A scheduled task: `/schedule` |
 | Work that needs a local database, emulator or VPN | A local worktree: `claude --worktree` |
 | Cursor, Codex or another agent | `git worktree add`, with one editor window for each worktree |
