@@ -81,3 +81,5 @@ For each file in the diff:
 - Grep before claiming something is missing (tests, error handling, validation).
 - Suggest concrete fixes with file:line, not abstract advice.
 - If the diff is clean, say so. Don't invent findings to justify the review.
+- Follow the project's `REVIEW.md` when one exists. It holds the rules for review.
+- When a finding is about behavior and the project has a `verify` skill, run it to confirm the finding.

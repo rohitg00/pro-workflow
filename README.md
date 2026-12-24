@@ -20,6 +20,8 @@ Suppose you fixed a checkout bug last month. A payment timed out, the retry used
 | Fix a regression | [Pro Workflow](skills/pro-workflow/SKILL.md) follows the failing case and checks a nearby case that must keep working. |
 | Pick up yesterday's work | [Session handoff](skills/session-handoff/SKILL.md) compares the current checkout with the saved state. |
 | Check a full plugin installation | [Doctor](commands/doctor.md) tests rule capture and search using temporary data. |
+| Keep CI time and flaky tests under control | [Scheduled maintenance](skills/scheduled-maintenance/SKILL.md) writes each recurring task with a measured target and a check. |
+| Stop an agent from making choices your team would not make | [Principles docs](skills/principles-docs/SKILL.md) drafts product principles, design principles and a threat model. |
 
 The [workflow guide](skills/skill-router/SKILL.md) lists every skill and plugin command by task.
 

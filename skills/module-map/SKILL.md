@@ -57,3 +57,12 @@ HIDDEN COUPLING
 ```
 
 Use the exact headers. Consistency lets the user scan.
+
+## Share the map
+
+When the user wants to share the map or explore it, offer a second form after the text map. Keep the text map.
+
+- In Claude Code, ask for an artifact: an interactive page with the same entry points, modules and flow. The page is private until the user shares it.
+- When the session cannot publish an artifact, and in other agents, write one self-contained HTML file.
+
+Each claim keeps its file path in both forms. Use the page to explain a design to a teammate or to guide a reviewer through a change.

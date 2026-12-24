@@ -1,6 +1,6 @@
 {
   "name": "pro-workflow",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "Trace a bug, test a change and resume work from a checked handoff. Save coding decisions and search local project wikis in Claude Code.",
   "author": {
     "name": "Rohit Ghumare",

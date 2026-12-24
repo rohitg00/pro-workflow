@@ -1,6 +1,6 @@
 {
   "name": "pro-workflow",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "Complete AI coding workflow system with orchestration patterns, cross-agent support, reference guides, searchable learnings, and persistent research wikis",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

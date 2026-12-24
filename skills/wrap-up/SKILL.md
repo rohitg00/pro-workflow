@@ -15,7 +15,7 @@ Use when ending a session, saying "wrap up", "done for now", or before closing t
 ## Workflow
 
 1. **Changes Audit** — What files were modified? Anything uncommitted? TODOs left in code?
-2. **Quality Check** — Run lint, typecheck, and tests. All passing? Any warnings?
+2. **Quality Check** — Run lint, typecheck, and tests. All passing? Any warnings? For code changes, run the project's `verify` skill when one exists.
 3. **Learning Capture** — What mistakes were made? What patterns worked well? Format as `[LEARN] Category: Rule`
 4. **Next Session Context** — What's the next logical task? Any blockers? Context to preserve?
 5. **Summary** — One paragraph: what was accomplished, current state, what's next.
