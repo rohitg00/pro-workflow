@@ -282,6 +282,10 @@ The sandbox runs Bash commands under OS isolation (Seatbelt on macOS, bubblewrap
 }
 ```
 
+These keys record approval of servers in a project's `.mcp.json`. To turn a server off for one project and keep its configuration, use the `/mcp` panel.
+
+Tool search defers MCP tool definitions by default, so only tool names and server instructions load at session start. Set `"alwaysLoad": true` on a server entry to load its tools upfront. Set `ENABLE_TOOL_SEARCH=false` to load every MCP tool upfront.
+
 ### Budget Control
 
 Via CLI flags (not settings.json):

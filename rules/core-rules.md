@@ -19,9 +19,9 @@ Universal rules for any project. Add to CLAUDE.md or use as reference.
 - No re-reads — don't re-read unchanged files
 - Plan before multi-file
 - Compact at milestones
-- <10 MCPs enabled
-- One-pass discipline: write complete solution, test, stop if green
-- Tool-call budgets: 20 (quick fix), 30 (bug fix), 50 (feature), 80 (large)
+- Connect the tools the work needs. Remove duplicate or untrusted MCP servers
+- One-pass discipline: write complete solution, run the applicable checks, stop if green
+- Stop on evidence: the requested outcome holds and each applicable check passes
 
 ## Learning
 - Capture corrections: [LEARN] Category: Rule
@@ -50,10 +50,10 @@ Docs: https://code.claude.com/docs/
 - Use plan mode for multi-file changes
 - Write CLAUDE.md with structure, conventions, rules
 - Manage context: /compact at task boundaries, /context to check usage
-- Prompts need scope + context + constraints + acceptance criteria
+- Prompts state the outcome, the evidence to use, the limits and the check. Leave the steps to the agent
 - Build skills for repeated workflows (>3 repetitions)
 - Delegate to subagents for parallel exploration
-- Keep <10 MCPs, <80 tools
+- Give Claude the tools your team uses. Check `/context` before removing a server for size
 - Use hooks for automated quality gates
 - Review security model before handling sensitive data
 - See references/claude-code-resources.md for full guide

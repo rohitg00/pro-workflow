@@ -18,8 +18,8 @@ Diagnose and fix context window problems.
    ```bash
    /mcp
    ```
-   - Keep <10 MCPs enabled, <80 tools total
-   - Disable what you're not actively using
+   - Read the MCP tools line in `/context`. Deferred tools cost little until Claude uses them
+   - Turn off a server that duplicates another one. For a server that the task needs, change how its tools load
 
    **CLAUDE.md size:**
    - Root CLAUDE.md should be < 60 lines, < 150 max
@@ -31,7 +31,7 @@ Diagnose and fix context window problems.
    | Problem | Fix |
    |---------|-----|
    | High context usage | `/compact` with focus on current task |
-   | Too many MCPs | Disable unused servers |
+   | MCP tools loaded upfront | Remove `alwaysLoad` from the server entry. Check that `ENABLE_TOOL_SEARCH` is not `false`. Turn off a duplicate server in `/mcp` |
    | Bloated CLAUDE.md | Split into modular files |
    | Heavy exploration in main session | Delegate to subagents |
    | Vague prompts causing broad searches | Scope prompts with paths and constraints |
@@ -58,7 +58,7 @@ Diagnose and fix context window problems.
 | Action | Saves | When |
 |--------|-------|------|
 | `/compact` | 30-50% context | Task boundaries |
-| Disable unused MCPs | ~5% per MCP | Switching domains |
+| Turn off a duplicate MCP server | What `/context` reports for it | MCP tools load upfront |
 | Subagent delegation | Keeps main clean | Heavy search/read tasks |
 | Fresh session via `/resume` | 100% reset | Unrelated work |
 

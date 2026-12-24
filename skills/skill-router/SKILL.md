@@ -37,13 +37,13 @@ The labels below describe intended use. `[human]` means a deliberate request, an
 - `domain-modeling` `[human]` - build the project's shared vocabulary and bounded contexts up front.
 - `improve-architecture` `[human]` - review an area and recommend the smallest structural change.
 - `thoroughness-scoring` `[auto]` - score each decision point 1-10 so effort tracks stakes.
-- `orchestrate` `[human]` - coordinate a feature across commands, agents and skills.
+- `orchestrate` `[human]` - run a large feature from one outcome brief and stop only for real decisions.
 
 ## Multi-agent and parallel work
 
 - `agent-teams` `[human]` - lead plus teammates sharing one task list.
 - `batch-orchestration` `[human]` - split a large change into independent units, one agent each.
-- `parallel-worktrees` `[human]` - isolate concurrent edits in separate checkouts.
+- `parallel-worktrees` `[human]` - isolate concurrent local edits in separate checkouts.
 - `sprint-status` `[human]` - status across active parallel sessions.
 
 ## Context and tokens
@@ -51,8 +51,8 @@ The labels below describe intended use. `[human]` means a deliberate request, an
 - `context-engineering` `[human]` - choose what to retain, compress or isolate.
 - `context-optimizer` `[human]` - trim token usage when a session drags.
 - `compact-guard` `[human]` - preserve critical state before compaction.
-- `token-efficiency` `[auto]` - anti-sycophancy, tool-call budgets, one-pass output.
-- `mcp-audit` `[human]` - audit MCP servers for token overhead, redundancy, security.
+- `token-efficiency` `[auto]` - anti-sycophancy, one-pass output, stop on evidence.
+- `mcp-audit` `[human]` - find the missing tool context, then check duplicates, trust and measured cost.
 
 ## Quality and review
 

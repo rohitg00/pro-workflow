@@ -160,9 +160,9 @@ Hooks run scripts on events to automate quality enforcement.
 - **Docs:** https://code.claude.com/docs/security
 
 ### MCP
-- Keep <10 MCPs enabled, <80 tools total.
-- Disable MCPs you're not actively using.
-- Each MCP adds context overhead.
+- Connect the tools your team works in: issue tracker, CI, logs, docs.
+- Tool search defers MCP tool definitions until Claude needs them. Check `/context` before you remove a server for size.
+- Turn off a server in `/mcp` when it duplicates another one or you do not trust it.
 - MCP auth failures are now cached to avoid repeated connection attempts.
 - **Docs:** https://code.claude.com/docs/mcp
 

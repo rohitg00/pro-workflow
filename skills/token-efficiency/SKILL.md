@@ -1,6 +1,6 @@
 ---
 name: token-efficiency
-description: Reduce token waste by 40-60% through anti-sycophancy rules, tool-call budgets, one-pass coding, task profiles, and read-before-write enforcement. Inspired by drona23/claude-token-efficient.
+description: Reduce token waste by 40-60% through anti-sycophancy rules, one-pass coding, task profiles, and read-before-write enforcement. Inspired by drona23/claude-token-efficient.
 ---
 
 # Token Efficiency
@@ -28,20 +28,18 @@ These patterns waste 30-60% of output tokens:
 | AI disclaimers | "As an AI model..." | Delete entirely. |
 | Verbose preambles | "I'll help you with that..." | Delete. Start with the action. |
 
-## Tool-Call Budgets
+## Stop Conditions
 
-Set explicit budgets by task complexity:
+Let evidence end a task. A fixed number of tool calls ends exhaustive work too early.
 
-| Task Type | Tool-Call Budget | Wrap-Up At |
-|-----------|-----------------|------------|
-| Quick fix / lookup | 20 calls | 15 |
-| Bug fix | 30 calls | 25 |
-| Feature (small) | 50 calls | 40 |
-| Feature (large) | 80 calls | 65 |
-| Refactor | 50 calls | 40 |
-| Exploration / research | 30 calls | 25 |
+| Task Type | Stop When |
+|-----------|-----------|
+| Quick fix / lookup | The check passes or the answer is confirmed |
+| Bug fix | The failing case passes, a nearby case still passes and the project checks pass |
+| Measured target (build time, page load, flaky suite) | The measurement meets the target and the behavior checks still pass |
+| Exploration / research | The question has an answer with its source |
 
-At the wrap-up threshold: commit progress, assess remaining work, decide whether to continue or start fresh.
+Two failed attempts at the same fix show that the approach is wrong. Read the error again and change the approach. At a milestone, decide whether to continue or start fresh. Commit only when the request or the project instructions allow it.
 
 ## One-Pass Coding Discipline
 
@@ -50,7 +48,7 @@ For simple-to-medium tasks:
 1. **Read all relevant files** including tests first
 2. **Understand what tests assert** before coding
 3. **Write complete solution in one pass** — not incrementally
-4. **Run tests once** — if pass, STOP immediately
+4. **Run the applicable checks once** — if they pass, STOP
 5. **If fail**: read the error, fix once, retest
 6. **Never iterate** more than twice on the same failure — rethink approach
 7. **Never refactor, improve, or polish passing code**
@@ -105,7 +103,6 @@ This ensures clean copy-paste for code and compatibility with downstream systems
 
 Track these metrics to measure token savings:
 - **Output length**: average words per response (target: 30-50% reduction)
-- **Tool calls per task**: should stay within budget tier
 - **Re-read count**: should be near zero
 - **Write-without-read count**: should be zero
 - **Iteration cycles**: tests should pass in 1-2 attempts, not 5+

@@ -21,7 +21,7 @@ Manage your context window and token budget effectively.
 | Action | Saves | When |
 |--------|-------|------|
 | `/compact` | 30-50% context | At task boundaries |
-| Disable unused MCPs | ~5% per MCP | When switching domains |
+| Turn off a duplicate MCP server in `/mcp` | What `/context` reports for it | When `/context` shows MCP tools loaded upfront |
 | Use subagents for exploration | Keeps main context clean | Heavy search/read tasks |
 | Fresh session via `/resume` | 100% reset | When starting unrelated work |
 
@@ -38,12 +38,14 @@ Set proactive auto-compaction:
 
 ### MCP Audit
 
-Keep <10 MCPs enabled, <80 tools total. Each MCP adds overhead to every request.
+Claude Code defers MCP tool definitions by default. Only tool names and server instructions load at session start. Measure before you remove a server.
 
 ```bash
-/mcp          # List active servers
-# Disable what you're not using
+/context      # MCP tools marked (deferred) cost little until Claude uses them
+/mcp          # Server state and tool counts. Turn off a server here without removing it
 ```
+
+Look for servers that load tools upfront (`alwaysLoad: true`, or `ENABLE_TOOL_SEARCH=false`) and for servers that duplicate another one. Run `mcp-audit` for the full check.
 
 ### Prompt Engineering for Token Efficiency
 
@@ -83,10 +85,10 @@ The main session stays clean while subagents handle the volume.
 - ASCII only: -- not em dashes, straight quotes not smart quotes
 
 ### Behavioral Efficiency
-- One-pass coding: complete solution, test once, stop if green
+- One-pass coding: complete solution, run the applicable checks once, stop if green
 - Read before write: never modify unread files
 - No re-reads: don't re-read unchanged files
-- Tool-call budgets: 20 (quick fix) to 80 (large feature)
+- Stop on evidence: the requested outcome holds and each applicable check passes
 - Never iterate more than twice on the same failure
 
 ### Task Profiles
@@ -112,4 +114,4 @@ Signs:
 Fix:
 1. Manual `/compact`
 2. If still bad: new session with `/resume`
-3. For recurring issues: reduce CLAUDE.md size, disable MCPs
+3. For recurring issues: reduce CLAUDE.md size, check `/context` for MCP tools loaded upfront

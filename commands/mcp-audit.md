@@ -1,31 +1,16 @@
 ---
-description: Audit MCP servers for token overhead, redundancy, and usage — recommend servers to disable for faster sessions
+description: Audit MCP servers and connectors for missing context, duplicate function, trust and measured context cost.
+argument-hint: <task that lacked a tool, or a server to check>
 ---
 
-# /mcp-audit - MCP Server Optimization
+# Audit MCP servers
 
-Audit your MCP servers and reduce token overhead.
+Audit the MCP setup for the request in `$ARGUMENTS`. Follow the [MCP audit skill](../skills/mcp-audit/SKILL.md).
 
-## Quick Start
+1. **Find the gap.** Name the information Claude needed and did not have. Match it to a server or connector.
+2. **Check the reach.** State which sessions load each server: local, cloud session, Project thread or scheduled task.
+3. **Measure the cost.** Read the MCP tools line in `/context`. Report tools that load upfront and the setting that causes it.
+4. **Check trust.** Name an owner for each server. Report event subscriptions, channels and server-provided skills from servers the user did not review.
+5. **Report.** Give one line for each server: keep, turn off, move or add, with the reason.
 
-Run to see:
-- Active MCP servers and their tool counts
-- Estimated token overhead per request
-- Servers you haven't used recently
-- Recommendations for disabling/keeping
-
-## Key Insight
-
-Every MCP server adds ALL its tool descriptions to EVERY API request. A server with 20 tools adds ~2K-4K tokens per request whether you use it or not.
-
-## Thresholds
-
-- Servers: <10 ideal, >15 reduce
-- Total tools: <80 ideal, >120 reduce
-- Per server: <15 ok, >30 split or disable
-
-## Usage
-
-```
-/mcp-audit
-```
+Change no configuration without the user's confirmation.

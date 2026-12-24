@@ -4,38 +4,45 @@
     "context7": {
       "command": "npx",
       "args": ["-y", "@upstash/context7-mcp@latest"],
-      "_comment": "Live documentation lookup. Eliminates outdated API guessing."
+      "_comment": "Current library documentation. Use it in place of a guess at an API signature."
     },
     "playwright": {
       "command": "npx",
-      "args": ["-y", "@anthropic/mcp-playwright"],
-      "_comment": "Browser automation and E2E testing. Most token-efficient browser MCP."
+      "args": ["-y", "@playwright/mcp@latest"],
+      "_comment": "Browser control for end-to-end checks. Lets Claude verify a web change in a real page."
     },
     "github": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-github"],
-      "env": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PAT}"
       },
-      "_comment": "PRs, issues, code search. Essential for any GitHub-based project."
+      "_comment": "Pull requests, issues and code search through GitHub's remote server. GITHUB_PAT is a fine-grained personal access token."
     }
   },
   "_recommendations": {
-    "daily_use": [
-      "context7 - Live docs. Use instead of guessing API signatures.",
-      "playwright - E2E testing and browser automation. 13.7k tokens avg.",
-      "github - PRs, issues, code search."
+    "start_with": [
+      "context7 - Current library documentation.",
+      "playwright - End-to-end checks in a real browser.",
+      "github - Pull requests, issues and code search."
     ],
-    "add_when_needed": [
-      "supabase - Database operations (when using Supabase)",
-      "linear - Issue tracking (when using Linear)",
-      "slack - Team notifications (when using Slack)"
+    "add_for_context": [
+      "Issue tracker, so Claude reads the ticket it works on.",
+      "Logs and metrics, so Claude checks a cause before it proposes a fix.",
+      "Team chat and design documents, so Claude sees the decisions your team made."
     ],
-    "wisdom": "Start with 3 MCPs. Add only when you hit a concrete need. Most developers who start with 10+ end up using 3-4 daily."
+    "guidance": "Connect the tools your team works in. Claude Code defers MCP tool definitions until it needs them. Measure the cost in /context before you remove a server for size. Remove a server that duplicates another one or that you do not trust."
+  },
+  "_tool_search": {
+    "default": "Tool definitions load on demand. Only tool names and server instructions load at session start.",
+    "always_load": "\"alwaysLoad\": true on a server entry loads its tools upfront. Use it for a few tools that Claude needs on every turn.",
+    "keep_deferred": "\"alwaysLoad\": false on a server entry keeps its tools deferred.",
+    "turn_off": "ENABLE_TOOL_SEARCH=false loads every MCP tool upfront."
   },
   "_scopes": {
-    "project": ".mcp.json at project root (shared with team)",
-    "user": "~/.claude.json mcpServers section (personal)",
+    "project": ".mcp.json at project root (shared with team). Loads in local sessions and in a cloud session started on that one repository.",
+    "user": "~/.claude.json mcpServers section (personal, this machine only)",
+    "connector": "claude.ai/customize/connectors, or claude mcp add --web <name> <https-url>. Reaches cloud sessions and Project threads.",
     "agent": "mcpServers field in agent frontmatter (per-agent)"
   },
   "_approval_settings": {

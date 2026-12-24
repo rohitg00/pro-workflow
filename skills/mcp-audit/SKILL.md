@@ -1,93 +1,57 @@
 ---
 name: mcp-audit
-description: Audit connected MCP servers for token overhead, redundancy, and security. Use when sessions feel slow or before adding new MCPs.
+description: Audits MCP servers and connectors for missing context, duplicate function, trust and measured context cost. Use when a task lacked a tool, before adding a server, or when `/context` shows a large MCP share.
 user-invocable: true
 ---
 
-# MCP Audit
+# MCP audit
 
-Analyze MCP server overhead and recommend cleanup.
+Give Claude the tools your team works in. Then remove the servers that duplicate another one or that you do not trust.
 
-## Trigger
+> $mcp-audit Claude guessed at the cause of the checkout alert. It could not read the logs.
 
-Use when:
-- Sessions feel slow or expensive
-- Adding a new MCP server
-- Context fills up quickly
-- Reviewing project configuration
+A useful result names the missing source, the place to connect it and one server to turn off.
 
-## Key Insight
+## Find the missing context
 
-Each MCP server adds ALL its tool descriptions to every API request. A server with 20 tools adds ~2K-4K tokens per request, regardless of whether you use those tools.
+1. Start from a task that went wrong. Ask which information Claude needed and did not have.
+2. List the sources your team uses for that information. Common sources are the issue tracker, CI results, logs and metrics, the data warehouse, team chat and design documents.
+3. List what is connected. In Claude Code, `/mcp` shows each server, its state and its tool count. From a terminal, run `claude mcp list`.
+4. Match each missing source to a server or connector. Report a source with no match as a gap.
 
-## Audit Steps
+## Choose where the server lives
 
-### Step 1: List Active Servers
+A server helps only in the sessions that load it.
 
-Check all MCP configurations:
-```bash
-cat .claude/settings.json 2>/dev/null | grep -A 50 "mcpServers"
-cat ~/.claude/settings.json 2>/dev/null | grep -A 50 "mcpServers"
-```
+| Configuration | Sessions that load it |
+|---|---|
+| Project `.mcp.json` | Local sessions, after approval. A cloud session started on that one repository. |
+| Local or user scope in `~/.claude.json` | Sessions on your machine only. |
+| claude.ai connector | Local sessions, cloud sessions and Project threads. A scheduled task uses the connectors you select for it. |
 
-### Step 2: Count Tools Per Server
+Project threads and Claude Tag sessions do not load `.mcp.json`. Use a connector for them. Add one at claude.ai/customize/connectors, or run `claude mcp add --web <name> <https-url>`.
 
-For each server, estimate token overhead:
-- 1-5 tools: ~200-500 tokens (low overhead)
-- 6-15 tools: ~500-1500 tokens (moderate)
-- 16-30 tools: ~1500-3000 tokens (high)
-- 30+ tools: ~3000+ tokens (excessive — consider tool filtering)
+## Measure the cost
 
-### Step 3: Check Usage
+Claude Code defers MCP tool definitions by default. Only tool names and server instructions load at session start. A connected server costs little context until Claude uses it.
 
-Questions to ask:
-- Which servers were actually used this session?
-- Which servers haven't been used in 7+ days?
-- Are there servers with overlapping functionality?
-- Are there servers only needed for specific tasks?
+1. Run `/context`. Tools marked `(deferred)` or `(loaded on-demand)` are not in the context yet.
+2. Find tools that load upfront. Causes are `"alwaysLoad": true` on a server entry, `ENABLE_TOOL_SEARCH=false`, or a model or provider without tool search.
+3. Keep `alwaysLoad` only for a few tools that Claude needs on every turn.
+4. Check large results. An MCP tool result above 25,000 tokens goes to a file. `MAX_MCP_OUTPUT_TOKENS` changes that limit.
 
-### Step 4: Recommend Actions
+Other agents can load every tool definition upfront. Measure the cost in that agent before you apply these steps.
 
-**Disable** servers that:
-- Haven't been used in 7+ days
-- Overlap with another active server
-- Are project-specific but you're in a different project
+## Check trust
 
-**Keep** servers that:
-- Are used every session (filesystem, git)
-- Provide unique capabilities needed for current work
-- Have low tool count (<5 tools)
+- Name an owner for each server. A server acts with the credentials you gave it.
+- Review a project server before you approve it. `enabledMcpjsonServers` and `disabledMcpjsonServers` record the decision.
+- Subscribe to MCP events and channels only from servers you trust. An event can carry text that another person wrote to steer Claude.
+- Treat a skill that a server provides as third-party instructions. Read it before you allow it.
+- Expect a prompt on every call for a tool that requires approval, in auto mode as well. The server author marked that prompt as a consent step.
 
-## Output
+## Report
 
-```text
-MCP AUDIT
-  Active servers: [N]
-  Total tools: [N]
-  Estimated overhead: ~[N]K tokens per request
+Give one line for each server: keep, turn off, move or add, with the reason. Turn a server off in the `/mcp` panel. The panel keeps its configuration. Change no configuration without the user's confirmation.
 
-  Server Analysis:
-    [name] — [N] tools, ~[N] tokens
-      Status: KEEP / DISABLE / REVIEW
-      Reason: [why]
-
-  Recommendations:
-    Disable: [list]
-    Keep: [list]
-    Review: [list]
-
-  Projected savings: ~[N]K tokens per request (~$X.XX per session)
-```
-
-## Thresholds
-
-- Total servers: <10 (ideal), 10-15 (monitor), >15 (reduce)
-- Total tools: <80 (ideal), 80-120 (monitor), >120 (reduce)
-- Per-server: <15 tools (ok), 15-30 (filter), >30 (split or disable)
-
-## Rules
-
-- Never disable servers without user confirmation
-- Estimate token savings for each recommendation
-- Consider task context — a server might be unused today but critical tomorrow
-- Check for `disabledMcpjsonServers` to avoid re-recommending already-disabled servers
+For recent client and protocol changes, see [MCP changes](references/mcp-changes.md).

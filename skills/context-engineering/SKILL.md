@@ -141,7 +141,7 @@ Example baseline (calibrate with `/context`): a 200K window (Haiku 4.5; Fable 5.
 
 - Loading entire files when you need one function
 - Keeping MCP tool results in context after extracting what you need
-- Running 15+ MCPs (each adds tool schema overhead to every request)
+- Loading every MCP tool upfront (`alwaysLoad`, or tool search turned off) when the task uses a few
 - Vague prompts that force Claude to search broadly ("fix the code")
 - Never compacting until auto-compact triggers at 95%
 
