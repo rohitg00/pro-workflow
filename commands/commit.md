@@ -39,7 +39,7 @@ Scan staged changes for:
 
 Flag any issues before proceeding.
 
-This scan finds leftovers. For a review of the logic in Claude Code, run `/code-review low` before the commit. Use a higher effort for a risky change.
+This scan finds leftovers. For a review of the logic in Claude Code, run `/code-review low` before the commit. With no target, it reviews changes to tracked files, so pass the path of a new file as the target. Use a higher effort for a risky change.
 
 ### 4. Commit Message
 

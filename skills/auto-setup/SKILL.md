@@ -83,8 +83,8 @@ Generate a `.claude/settings.json` with:
 Quality gates check the code. A `verify` skill checks the running app.
 
 - Look for `.claude/skills/verify/SKILL.md` at the repository root and in each package of a monorepo.
-- If none exists in Claude Code, run `/verify` after the next code change. It builds and runs the app, then records the steps that worked in that file.
-- For an app that needs a database, an env file or a multi-step build, run `/run-skill-generator` first.
+- If none exists in Claude Code, ask the user to run `/verify` after the next code change. It builds and runs the app, then records the steps that worked in that file.
+- For an app that needs a database, an env file or a multi-step build, ask the user to run `/run-skill-generator` first.
 - In other agents, write the file by hand: how to start the app, how to exercise a change and what a correct result looks like.
 - Report a project with no way to verify a change end to end as a gap.
 
