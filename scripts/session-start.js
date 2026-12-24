@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readHookInput } = require('./lib/hook-input');
 
 function log(msg) {
   console.error(msg);
@@ -32,7 +33,10 @@ async function main() {
   const projectName = path.basename(projectRoot);
   const claudeDir = path.join(projectRoot, '.claude');
   const learnedFile = path.join(claudeDir, 'LEARNED.md');
-  const sessionId = process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
+  // Claude Code sends session_id on stdin and does not set CLAUDE_SESSION_ID; process.ppid is the
+  // shell that runs this one hook command, so it differs on every call (#126).
+  const input = await readHookInput();
+  const sessionId = input.session_id || process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
 
   let store = null;
   try {
