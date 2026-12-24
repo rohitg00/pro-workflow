@@ -25,7 +25,7 @@ Read the request, project instructions and relevant source. Check the current br
 2. Establish the baseline. For a defect, reproduce it and identify the first point where actual and expected behavior diverge. A broken environment is a separate problem. Record what you could verify.
 3. Choose the smallest change that explains the difference. Prefer an existing boundary over a new layer. If several decisions interact, give a brief plan with the affected files and verification steps. Honor requests to approve a plan first.
 4. Implement within scope. When practical, add a test that fails for the observed reason. Work in small slices. Divide independent investigations by question and edits by file ownership. Review the combined diff yourself.
-5. Repeat the original case and the nearby case on the final state. Run the project's applicable checks. Inspect what the user receives, including the built command, response or rendered result when relevant.
+5. Repeat the original case and the nearby case on the final state. Run the project's applicable checks. Use the project's `verify` skill when one exists. Inspect what the user receives, including the built command, response or rendered result when relevant.
 
 For a worked example, see [a retry that delivers twice](examples/reconnect.md).
 
@@ -36,6 +36,7 @@ This skill works on its own. Use project files, available tools and the current 
 | Need | Available shortcut | Without it |
 |---|---|---|
 | Understand an unfamiliar path | `module-map` | Trace the first caller and the final state change. |
+| Check a change in the running app | A project `verify` skill, or `/verify` in Claude Code | Start the app and exercise the changed path. Record the steps that worked. |
 | Find an earlier decision | `/pro-workflow:replay` | Check local guidance and relevant history. Confirm it still applies. |
 | Save a correction the user wants to keep | `/pro-workflow:learn save` | Propose a scoped rule in plain text. Confirm its destination before saving. |
 | Continue in another session | `session-handoff` | Give the revision, pending edits, evidence and next safe step inline. |

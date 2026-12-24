@@ -1,7 +1,7 @@
 {
   "name": "pro-workflow",
   "displayName": "Pro Workflow",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "Skills, rules and agents for tracing code paths, planning changes, reviewing evidence and resuming work in the right checkout.",
   "author": {
     "name": "Rohit Ghumare",

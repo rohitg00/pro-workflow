@@ -94,7 +94,7 @@ Uses skills (.mdc rules) instead of hooks. Same patterns, different enforcement.
 ```
 
 What loads:
-- 41 skills (pro-workflow, smart-commit, wrap-up, learn-rule, etc.)
+- 43 skills (pro-workflow, smart-commit, wrap-up, learn-rule, etc.)
 - 6 rules (quality-gates, atomic-commits, context-discipline, etc.)
 - 8 agents (planner, reviewer, scout, etc.)
 

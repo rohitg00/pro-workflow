@@ -39,6 +39,8 @@ Scan staged changes for:
 
 Flag any issues before proceeding.
 
+This scan finds leftovers. For a review of the logic in Claude Code, run `/code-review low` before the commit. Use a higher effort for a risky change.
+
 ### 4. Commit Message
 
 Draft a commit message based on the staged diff:

@@ -18,6 +18,8 @@ Read the user's goal and requested output. Pick the smallest matching tool. Retu
 | Did we decide this before? | `replay-learnings` for a correction, `wiki-query` for a recorded decision | Return a relevant rule or cited passage. Distinguish an empty search from a failed one. |
 | Which checks ran before we stopped? | `session-handoff` | Check the checkout against the prior note and identify stale evidence. |
 | Run the project checks before stopping | `wrap-up` | Each applicable check has an observed result or a reason it could not run. |
+| Keep CI time and flaky tests under control each week | `scheduled-maintenance` | Each task has a measured target, a check and a schedule. |
+| The agent makes choices our team would not make | `principles-docs` | A short document states the decision and its reason. `CLAUDE.md` points to it. |
 | Is my plugin working? | `/pro-workflow:doctor` | An isolated check distinguishes local failures from live integration issues. |
 
 Check which skills and commands are active before recommending them. Without a matching skill, describe the next manual step. A portable install does not provide plugin hooks, SQLite or provider tools.
@@ -35,6 +37,7 @@ The labels below describe intended use. `[human]` means a deliberate request, an
 
 - `plan-interrogate` `[human]` - resolve open design decisions and record the reasoning.
 - `domain-modeling` `[human]` - build the project's shared vocabulary and bounded contexts up front.
+- `principles-docs` `[human]` - write product principles, design principles and a threat model for agents to follow.
 - `improve-architecture` `[human]` - review an area and recommend the smallest structural change.
 - `thoroughness-scoring` `[auto]` - score each decision point 1-10 so effort tracks stakes.
 - `orchestrate` `[human]` - coordinate a feature across commands, agents and skills.
@@ -86,6 +89,7 @@ The labels below describe intended use. `[human]` means a deliberate request, an
 - `session-handoff` `[human]` - prepare a resume note and check for changes to the checkout on return.
 - `file-watcher` `[human]` - hooks that react to config/env/dep changes.
 - `auto-setup` `[human]` - configure gates, hooks, settings for a new project.
+- `scheduled-maintenance` `[human]` - choose recurring maintenance and write each task as an outcome prompt.
 - `pro-workflow` `[auto]` - trace a real case, implement the agreed change and verify a nearby case.
 - `skill-router` `[human]` - choose a workflow and an observable result.
 

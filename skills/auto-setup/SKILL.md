@@ -78,6 +78,16 @@ Generate a `.claude/settings.json` with:
 - Suggested permission rules (user reviews and approves)
 - Hook configuration for the project
 
+### Step 5: Check End-to-End Verification
+
+Quality gates check the code. A `verify` skill checks the running app.
+
+- Look for `.claude/skills/verify/SKILL.md` at the repository root and in each package of a monorepo.
+- If none exists in Claude Code, run `/verify` after the next code change. It builds and runs the app, then records the steps that worked in that file.
+- For an app that needs a database, an env file or a multi-step build, run `/run-skill-generator` first.
+- In other agents, write the file by hand: how to start the app, how to exercise a change and what a correct result looks like.
+- Report a project with no way to verify a change end to end as a gap.
+
 ## Output
 
 ```text
@@ -93,6 +103,8 @@ AUTO SETUP
 
   Missing tools:
     - [tool] — install with: [command]
+
+  End-to-end verify: [path to the verify skill / missing]
 
   Settings written to: .claude/settings.json
 ```

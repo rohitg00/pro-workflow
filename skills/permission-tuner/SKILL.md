@@ -21,6 +21,7 @@ Use when:
 - In auto mode, anything no rule resolves goes to a classifier. After 3 blocks in a row or 20 in a session, auto mode pauses and prompts for everything until you approve one.
 - Auto mode drops broad allow rules: `Bash(*)`, wildcarded interpreters like `Bash(node *)`, package-manager run commands, `Agent`, and `Monitor`.
 - Hooks that exit 2 on harmless commands count as denials and push the session toward that fallback.
+- A classifier block appears in `/permissions` under **Recently blocked**. Approving it there lets Claude retry that one action. It adds no rule.
 
 ## Workflow
 
@@ -45,6 +46,7 @@ ls -t ~/.claude/projects/*/*.jsonl | head -20 | xargs grep -ho '"toolDenialKind"
 | Prompt on something you always approve | Remove or narrow the ask rule |
 | `permission-rule` on a harmless command | Fix the hook false positive or narrow the deny rule |
 | Classifier blocks work in your own repos, registries, local services | Add an `autoMode.environment` entry |
+| Classifier blocked one action that you wanted | Approve it under **Recently blocked** in `/permissions` |
 | Classifier blocks one routine pattern | Add an `autoMode.allow` entry |
 | Want outward actions only when you asked | Add an `autoMode.soft_deny` entry |
 | Want a human check every time | Keep a short `permissions.ask` rule |
@@ -92,7 +94,7 @@ ls -t ~/.claude/projects/*/*.jsonl | head -20 | xargs grep -ho '"toolDenialKind"
 }
 ```
 
-`autoMode` only takes effect in `~/.claude/settings.json`, managed settings, or `--settings`. Keep `"$defaults"` in each list. Check the result with `claude auto-mode config` and review custom rules with `claude auto-mode critique`.
+`autoMode` only takes effect in `~/.claude/settings.json`, managed settings, or `--settings`. Keep `"$defaults"` in each list. Check the result with `claude auto-mode config` and review custom rules with `claude auto-mode critique`. `/auto-mode-setup` drafts `autoMode.environment` entries from the project and your recent sessions in it.
 
 ## Output
 

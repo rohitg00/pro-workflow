@@ -41,6 +41,7 @@ If dependencies or compiled files are missing, identify the affected installatio
 | Provider tools unavailable | Check whether the `providers` server is connected. For configuration status, use `run_provider_task` with `{"task":"council","args":["providers"]}` or the standalone `node skills/llm-council/scripts/council.js providers`. Report configured status only. |
 | Context or permissions | Check `/context`, relevant project instructions, enabled MCP tools and effective permission rules. Identify a specific conflict before suggesting changes. |
 | Unexpected Git state | Use `git status --short` and inspect the branch. Preserve pending edits and stashes. |
+| A change passes the checks and fails in the app | Look for a project `verify` skill at `.claude/skills/verify/SKILL.md`. Without one, tests and type checks are the only evidence. `/pro-workflow:auto-setup` covers the setup. |
 
 ## Report
 
