@@ -19,7 +19,7 @@ Read before write: never write or edit a file you have not read in this session.
 
 No re-reads: do not re-read a file already read in this session unless it was modified since the last read.
 
-One-pass discipline for simple tasks: write the complete solution in one pass, run tests once. If tests pass, stop. Do not refactor, improve, or polish passing code.
+One-pass discipline for simple tasks: write the complete solution in one pass, run the applicable checks once. If they pass, stop. Do not refactor, improve, or polish passing code.
 
 No write-delete-rewrite cycles: understand the target file structure before writing. Plan the change, then execute once.
 

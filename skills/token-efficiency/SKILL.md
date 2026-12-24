@@ -48,7 +48,7 @@ For simple-to-medium tasks:
 1. **Read all relevant files** including tests first
 2. **Understand what tests assert** before coding
 3. **Write complete solution in one pass** — not incrementally
-4. **Run tests once** — if pass, STOP immediately
+4. **Run the applicable checks once** — if they pass, STOP
 5. **If fail**: read the error, fix once, retest
 6. **Never iterate** more than twice on the same failure — rethink approach
 7. **Never refactor, improve, or polish passing code**

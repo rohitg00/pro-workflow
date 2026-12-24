@@ -85,7 +85,7 @@ The main session stays clean while subagents handle the volume.
 - ASCII only: -- not em dashes, straight quotes not smart quotes
 
 ### Behavioral Efficiency
-- One-pass coding: complete solution, test once, stop if green
+- One-pass coding: complete solution, run the applicable checks once, stop if green
 - Read before write: never modify unread files
 - No re-reads: don't re-read unchanged files
 - Stop on evidence: the requested outcome holds and each applicable check passes

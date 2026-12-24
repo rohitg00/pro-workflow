@@ -20,7 +20,7 @@ Universal rules for any project. Add to CLAUDE.md or use as reference.
 - Plan before multi-file
 - Compact at milestones
 - Connect the tools the work needs. Remove duplicate or untrusted MCP servers
-- One-pass discipline: write complete solution, test, stop if green
+- One-pass discipline: write complete solution, run the applicable checks, stop if green
 - Stop on evidence: the requested outcome holds and each applicable check passes
 
 ## Learning
