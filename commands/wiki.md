@@ -61,7 +61,7 @@ Both indexed in `~/.pro-workflow/data.db`.
 /wiki related agent-memory wiki/concepts/episodic-memory.md
 ```
 
-## Auto-research (Phase 3.3.1+)
+## Auto-research
 
 Loop is opt-in per-wiki via `wiki.config.md`:
 
@@ -73,7 +73,7 @@ auto_research:
   budget_usd: 0.50
 ```
 
-Phase 3.3.0 ships the index + manual page workflow. Loop driver lands next.
+Queue a question with `/wiki seed`, then run `/wiki research`. The `wiki-research-loop` skill says what the loop reads and when it stops.
 
 ## Cited recall
 

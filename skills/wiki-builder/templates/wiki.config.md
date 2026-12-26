@@ -52,5 +52,5 @@ Adjust per flavor.
 
 ## Auto-research
 
-Loop is opt-in. Set `auto_research.enabled: true` once Phase 3.3.1 ships.
-Budget caps are enforced; loop halts on cap or convergence.
+Loop is opt-in. Set `auto_research.enabled: true` to let `wiki-research-loop` run on this wiki.
+The loop stops at `max_pages_per_run`, on convergence, or when no seed is pending.
