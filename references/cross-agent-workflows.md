@@ -181,7 +181,7 @@ MCP servers work across both Claude Code and Cursor. Share a single `.mcp.json`:
     },
     "playwright": {
       "command": "npx",
-      "args": ["-y", "@anthropic/mcp-playwright"]
+      "args": ["-y", "@playwright/mcp@latest"]
     }
   }
 }

@@ -1,6 +1,6 @@
 ---
 name: wiki-research-loop
-description: Auto-grow a pro-workflow wiki by running a budget-capped BFS research loop over pluggable source fetchers (web, arXiv, GitHub). Each iteration pops a seed from the queue, fetches sources, drafts a wiki page, dedupes claims against existing pages, enqueues follow-up seeds. Halts on budget cap, depth cap, or convergence. Use when the user says "research <topic>", "grow the <slug> wiki", "auto-research", or wants a knowledge base that builds itself overnight.
+description: Auto-grow a pro-workflow wiki by running a page-capped BFS research loop over pluggable source fetchers (web, arXiv, GitHub). Each iteration pops a seed from the queue, fetches search snippets, arXiv abstracts and GitHub repository descriptions, drafts a wiki page from them, scores its novelty against existing pages, enqueues follow-up seeds. Halts on page cap, convergence, the kill switch, or an empty queue. Use when the user says "research <topic>", "grow the <slug> wiki", "auto-research", or wants a wiki extended from search results.
 user-invocable: true
 ---
 
@@ -8,36 +8,39 @@ user-invocable: true
 
 Driver that turns a wiki into an auto-grown knowledge base. Layers on top of `wiki-builder` and `wiki-query`.
 
+The loop does not open result pages and has no model step. It builds each page from what the fetchers return: search snippets, arXiv abstracts and GitHub repository descriptions. Read each page as leads to check against its listed sources. The `[^src-N]` marker after a claim only numbers the claim: the page has no footnote for it and the loop adds no row to `sources.md`.
+
 ## Loop semantics
 
 ```
-seed-queue (pending) → next-seed
-  → fetch sources via plugins (web | arxiv | github)
-  → extract claims
-  → dedupe vs index (FTS5; later vector via 3.3.2)
-  → compile new page or amend existing
-  → upsert page (auto-FTS-index)
-  → enqueue follow-up seeds (max-depth gate)
-  → mark seed done
-  → if budget OR convergence OR kill-switch → halt
+seed-queue (pending) -> next-seed
+  -> fetch up to 3 results per fetcher (web | arxiv | github)
+  -> extract claims: the first 8 sentences of each result, keeping those of 40 to 400 characters
+  -> drop repeated claims within the page
+  -> score novelty against every page already in the wiki
+  -> write wiki/questions/<query-slug>.md and upsert the page (auto-FTS-index)
+  -> enqueue up to 3 follow-up seeds (max-depth gate)
+  -> mark seed done, failed or pending
+  -> if page cap OR convergence OR kill-switch OR empty queue -> halt
 ```
 
 ## Halt conditions (any one trips)
 
-- `budget_usd` exceeded (loop tracks per-fetcher cost estimate)
 - `max_pages_per_run` written
-- `max_depth` reached on every active branch
-- 3 consecutive pages add < 5 % new claims (convergence)
+- No pending seed is left. A seed deeper than `max_depth` is closed without a fetch, and follow-ups past `max_depth` are not queued.
+- 3 consecutive pages in one run each add < 5 % new words (convergence)
 - File `~/.pro-workflow/STOP` exists (operator kill-switch)
-- `wiki.config.md` `auto_research.enabled: false`
+- `wiki.config.md` `auto_research.enabled: false` (`--force` overrides it for one run)
 - Wiki `private: true` AND any non-local fetcher selected
+
+`budget_usd` does not end a run today. See Budget enforcement.
 
 ## Commands
 
 In a plugin session, call the `providers` MCP server's `run_provider_task` tool with `task: "research"` and the runner arguments below, for example `args: ["run", "agent-memory", "--fetchers", "github"]`. Its optional GitHub token comes from the plugin configuration dialog. The direct CLI uses `PRO_WORKFLOW_GITHUB_TOKEN` when explicitly supplied. Never retrieve tokens from existing machine credentials.
 
 ```
-node $SKILL_ROOT/scripts/research-loop.js run <slug> [--max-pages N] [--max-depth N] [--budget-usd 0.50] [--fetchers web,arxiv,github]
+node $SKILL_ROOT/scripts/research-loop.js run <slug> [--max-pages N] [--max-depth N] [--budget-usd 0.50] [--fetchers web,arxiv,github] [--force]
 node $SKILL_ROOT/scripts/research-loop.js seed <slug> "<query>" [--depth 0] [--parent-id N]
 node $SKILL_ROOT/scripts/research-loop.js seeds <slug> [--status pending|active|done|failed]
 node $SKILL_ROOT/scripts/research-loop.js cancel <slug>
@@ -62,19 +65,21 @@ module.exports = {
 ```
 
 Built-in:
-- **`web.js`** — Fetches via the user's available `WebFetch` tool through a stdin/stdout shim. Treats result as plain text/markdown.
-- **`arxiv.js`** — `https://export.arxiv.org/api/query` (free, public, no key). Returns abstract + metadata.
-- **`github.js`** — `https://api.github.com/search/repositories` + README pull (uses the explicitly configured GitHub token, otherwise unauthenticated rate limit).
+- **`web.js`**: one request to DuckDuckGo Lite (`https://lite.duckduckgo.com/lite/`), sent from your machine with Node's `https` module. Returns the title, URL and search snippet of each result. It does not open the result pages and does not use `WebFetch`.
+- **`arxiv.js`**: `https://export.arxiv.org/api/query` (free, public, no key). Returns title, abstract, URL and publication date.
+- **`github.js`**: `https://api.github.com/search/repositories`, sorted by stars. Returns each repository's name, description, star count and language. It does not read the README. Uses the explicitly configured GitHub token, otherwise the unauthenticated rate limit.
+
+A built-in fetcher that gets a non-200 response or an error returns no results, and the run log shows `hits=0`.
 
 Standalone CLI runs load custom fetchers from `~/.pro-workflow/fetchers/<name>.js`. The plugin MCP server uses only bundled fetchers so configured tokens are not handed to user-supplied modules.
 
 ## Budget enforcement
 
-Pre-iteration: sum `estimateCost` across selected fetchers. If projected cumulative cost would exceed `budget_usd`, halt.
+Before each fetch the loop checks whether the run total plus that fetcher's `estimateCost` would pass `budget_usd`. If it would, the fetcher is not called. The run does not end there today: the seed goes back to the queue and is claimed again, so stop such a run with the kill switch. The three built-in fetchers report a cost of 0 and never reach this, so the budget only matters for a custom fetcher that reports a cost.
 
-Post-iteration: track tokens used by the LLM compile step (Anthropic/OpenAI passthrough). Hard-kill on overrun.
+The loop reads only `usd` from `estimateCost` and ignores `tokens`.
 
-Per-fetcher overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`.
+Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`.
 
 ## Seed queue
 
@@ -91,7 +96,7 @@ Loop pops by `(depth ASC, created_at ASC)` so it explores breadth-first.
 
 ## Convergence detection
 
-After each compiled page, compute Jaccard overlap of claim-text tokens vs the prior 3 pages. If `< 5 %` novel content for 3 consecutive pages, halt and report `converged`.
+After each compiled page, the loop takes the words of four or more characters in the page's claims and measures the share that appears in no page already in the wiki's index: pages indexed before the run, whoever wrote them, and pages this run wrote. If that share is `< 5 %` for 3 consecutive pages in one run, halt and report `converged`. The count starts at zero in each run, so a run with `--max-pages` below 3, such as the cron tick, never reports `converged`.
 
 ## Kill switch
 
@@ -103,19 +108,19 @@ Loop checks per-iteration and halts gracefully. Remove file to resume next run.
 
 ## Privacy guard
 
-If `wiki.config.md` has `private: true`, the loop refuses any non-local fetcher and emits a warning. Only `raw/` ingestion via manual seeds is allowed.
+If `wiki.config.md` has `private: true`, a run that selects any fetcher not named `local` stops before it fetches and reports `halted: private`. No `local` fetcher is bundled, so a private wiki needs a custom `local` fetcher in a standalone CLI run.
 
-## Reactive trigger (Phase 3.3.4)
+## Reactive trigger
 
-`scripts/file-watcher.js` watches `wiki/<slug>/wiki/**/*.md`. On user-edited claim, enqueues a verification seed (`verify: <claim>`) at depth 0. Wired through pro-workflow's `file-watcher.js` hook.
+`scripts/file-changed.js`, the plugin's `FileChanged` hook script, queues the seed `verify edits in <path>` at depth 0 when the changed file is a page under `.claude/wikis/<slug>/wiki/` or `.pro-workflow/wikis/<slug>/wiki/` of a registered wiki. The plugin registers that hook for these file names only: `.env`, `.envrc`, `package.json`, `tsconfig.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`. An edit to a wiki page therefore does not reach the script today.
 
-## Cron tick (Phase 3.3.4)
+## Cron tick
 
-`scripts/research-tick.js` is launchable from any cron-style runner. Picks the oldest opted-in wiki with pending seeds and runs a single iteration. Hook event: `pro-workflow:research-tick`.
+`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. No hook starts it.
 
 ## Output
 
-Each run writes:
+A run that starts the loop writes these when it ends:
 
 ```
 <wiki-root>/logs/research-<UTC-timestamp>.md   # human-readable run log
@@ -125,23 +130,23 @@ Each run writes:
 Run log lines:
 
 ```
-[2026-05-08T10:42Z] seed-3 (depth=1) "memory consolidation in agents"
-  fetcher=arxiv hits=3
-  fetcher=web hits=2
-  compiled wiki/concepts/memory-consolidation.md (claims=7, novel=4)
-  enqueued 2 follow-up seeds
-  cost so far: $0.04 / $0.50
+[2026-05-08T10:42:01.120Z] seed-3 fetcher=arxiv hits=3
+[2026-05-08T10:42:02.480Z] seed-3 fetcher=github hits=3
+[2026-05-08T10:42:03.010Z] seed-3 fetcher=web hits=3
+[2026-05-08T10:42:03.020Z] seed-3 compiled wiki/questions/memory-consolidation-in-agents.md novelty=0.57
 ```
 
 ## Integration with `wiki-query`
 
-Every compiled page goes through `wiki-cli.js page` so FTS5 stays consistent. The dedupe step calls `searchWiki` with the candidate claim text to find near-duplicates.
+The loop saves each page with the store's `upsertWikiPage`. Database triggers keep the FTS5 index in step, so `wiki-query` can find the page.
 
-## Status (Phase 3.3.1)
+## Status
 
-Ships: loop driver, seed queue, web/arxiv/github fetchers, budget caps, convergence detector, kill-switch, manual `run` command.
+Ships: loop driver, seed queue, web/arxiv/github fetchers, a per-fetcher budget check, convergence detector, kill-switch, manual `run` command, cron tick script.
 
 Defers:
-- Vector dedupe (Phase 3.3.2 via sqlite-vec)
-- LLM-judged claim novelty (current = Jaccard token overlap)
-- Cron + reactive (Phase 3.3.4)
+- Reading result pages (fetchers return snippets, abstracts and descriptions)
+- A model compile step (pages come from the sentence filter above)
+- Claim dedupe across pages, by FTS5 or by vectors
+- LLM-judged claim novelty (current = token overlap)
+- A hook registration that sends wiki page edits to the reactive trigger

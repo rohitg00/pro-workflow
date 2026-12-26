@@ -86,20 +86,22 @@ node $SKILL_ROOT/scripts/wiki-cli.js info <slug>
 
 ## Privacy
 
-Wikis with `private: true` in config never get fetched from web sources by `wiki-research-loop`. Local raw/ only.
+Wikis with `private: true` in config never get fetched from web sources by `wiki-research-loop`. A run that selects the web, arXiv or GitHub fetcher stops before it fetches.
 
 ## Auto-research opt-in
 
-Phase 3.3.0 ships builder + query only. Loop arrives in 3.3.1. To prep, `wiki.config.md` may include:
+`wiki-research-loop` skips a wiki until `auto_research.enabled` is `true` in its `wiki.config.md`, unless the run passes `--force`. A new wiki's `wiki.config.md` carries this block:
 
 ```yaml
 auto_research:
-  enabled: false        # flip in 3.3.1
+  enabled: false
   max_pages_per_run: 5
   max_depth: 3
   budget_usd: 0.50
   fetchers: [web, arxiv, github]
 ```
+
+Keep each value alone on its line. The loop's config reader does not strip a `#` comment, so `enabled: false # note` counts as enabled.
 
 ## Templates
 
