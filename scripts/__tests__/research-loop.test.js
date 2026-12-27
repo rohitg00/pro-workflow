@@ -27,9 +27,14 @@ function storeSource(stateFile) {
     const pendingOf = (state, slug) => seedsOf(state, slug).filter(seed => seed.status === 'pending');
     module.exports.createStore = () => ({
       // The tick counts a wiki's pending seeds, and reads the status of each of its seeds.
+      // The loop puts a seed back in the queue, but only a seed that is still active.
       db: { prepare: () => ({
         get: slug => ({ n: pendingOf(load(), slug).length }),
         all: slug => seedsOf(load(), slug).map(seed => ({ id: seed.id, status: seed.status })),
+        run: id => change(state => {
+          const seed = state.seeds.find(seed => seed.id === id);
+          if (seed.status === 'active') seed.status = 'pending';
+        }),
       }) },
       listWikis: () => load().wikis,
       getWiki: slug => load().wikis.find(wiki => wiki.slug === slug),
@@ -61,12 +66,13 @@ const CLAIM = `[{
   url: 'https://example.test/a', title: 'A', fetched_at: '2026-01-01T00:00:00.000Z',
   content: 'Alpha systems keep an episodic buffer that the Planner reads before every step.',
 }]`;
-const RELEASE_SEED_1 = `
+// For a fetcher that stands in for another process: it gives seed 1 another status in the store.
+const SET_SEED_1 = `
     const fs = require('node:fs');
     const stateFile = require('node:path').join(require('node:os').homedir(), '..', 'state.json');
-    const releaseSeed1 = () => {
+    const setSeed1 = status => {
       const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      state.seeds.find(seed => seed.id === 1).status = 'pending';
+      state.seeds.find(seed => seed.id === 1).status = status;
       fs.writeFileSync(stateFile, JSON.stringify(state));
     };`;
 const fetcherSource = (usd, docs) =>
@@ -92,12 +98,22 @@ const FETCHERS = {
   // These two stand in for a manual run at the same time, which puts seed 1 back in the queue:
   // `meddler` while its fetch runs, `releaser` when the loop loads it, before the run claims a seed.
   meddler: `
-    ${RELEASE_SEED_1}
-    module.exports = { match: () => true, estimateCost: () => ({ usd: 0.1 }), fetch: async () => { releaseSeed1(); return []; } };`,
+    ${SET_SEED_1}
+    module.exports = { match: () => true, estimateCost: () => ({ usd: 0.1 }), fetch: async () => { setSeed1('pending'); return []; } };`,
   releaser: `
-    ${RELEASE_SEED_1}
-    releaseSeed1();
+    ${SET_SEED_1}
+    setSeed1('pending');
     module.exports = { match: () => true, fetch: async () => ${CLAIM} };`,
+  // These two stand in for a cancel command while the run prices seed 1: the seed is closed as failed.
+  // The run then halts, the first on a fetcher fault and the second on the budget.
+  cancelledFaulty: `
+    ${SET_SEED_1}
+    module.exports = { match: () => true, estimateCost: () => { setSeed1('failed'); return { usd: NaN }; }, fetch: async () => [] };`,
+  cancelledCostly: `
+    ${SET_SEED_1}
+    module.exports = { match: () => true, estimateCost: () => { setSeed1('failed'); return { usd: 1 }; }, fetch: async () => [] };`,
+  // Throws a value that has no message and cannot be made into text.
+  bare: `module.exports = { match: () => { throw Object.create(null); }, fetch: async () => [] };`,
 };
 
 const frontmatter = (slug, lines) => ['---', `slug: ${slug}`, ...lines, '---', ''].join('\n');
@@ -298,6 +314,12 @@ test('a fetcher whose estimate is not a number of 0 or more is left out of the s
     assert.equal(files.state().seeds[0].status, 'pending');
     assert.match(files.runLog(), /seed-1 fetcher=rude ERROR null/);
   });
+  await t.test('a thrown value that cannot be made into text is handled the same way', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [bare]'));
+    assert.equal(files.research().halted, 'fetcher-error');
+    assert.equal(files.state().seeds[0].status, 'pending');
+    assert.match(files.runLog(), /seed-1 fetcher=bare ERROR a value that cannot be shown as text/);
+  });
   await t.test('a fetch that throws such a value does not stop the other fetchers', t => {
     const files = fixture(t, autoResearch('enabled: true', 'max_depth: 0', 'fetchers: [curt, talker]'));
     assert.equal(files.research().pages, 1);
@@ -316,6 +338,16 @@ test('a fetcher whose estimate is not a number of 0 or more is left out of the s
     assert.equal(stats.cost_usd, 0);
     assert.match(files.runLog(), /fetcher=unpriced hits=1/);
   });
+});
+
+test('a seed that was cancelled during the run is not put back in the queue', async t => {
+  for (const [fetcher, halted] of [['cancelledFaulty', 'fetcher-error'], ['cancelledCostly', 'budget']]) {
+    await t.test(`a halt on ${halted}`, t => {
+      const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', `fetchers: [${fetcher}]`));
+      assert.equal(files.research().halted, halted);
+      assert.equal(files.state().seeds[0].status, 'failed');
+    });
+  }
 });
 
 test('a comment after a config value does not change the value', t => {

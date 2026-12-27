@@ -18,9 +18,22 @@ function getStore() {
 }
 
 function die(msg) { console.error(`[research-loop] ${msg}`); process.exit(1); }
-// What a caught value says: its message when it has one, else the value as text. A fetcher can throw
-// something that is not an Error, such as null, and reading `.message` from that would throw inside the handler.
-const messageOf = thrown => String(thrown?.message ?? thrown);
+// What a caught value says: its message when it has one, else the value as text. A fetcher can throw anything.
+// null has no `.message` to read, and an object with no prototype cannot be made into text, so neither
+// may throw here: a handler that throws would skip the steps that come after its log line.
+function messageOf(thrown) {
+  try {
+    return String(thrown?.message ?? thrown);
+  } catch {
+    return 'a value that cannot be shown as text';
+  }
+}
+
+// Puts a claimed seed back in the queue, but only while this run still holds it.
+// A `cancel` in the meantime has closed the seed as failed, and that stands.
+function releaseSeed(store, id) {
+  store.db.prepare(`UPDATE wiki_seeds SET status = 'pending' WHERE id = ? AND status = 'active'`).run(id);
+}
 function log(msg) { console.error(`[research-loop] ${msg}`); }
 
 function parseArgs(argv) {
@@ -354,7 +367,8 @@ async function runOne(slug, args) {
         finalStatus = 'failed';
         stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} ERROR ${messageOf(e)}`);
       } finally {
-        store.setSeedStatus(seed.id, finalStatus);
+        if (finalStatus === 'pending') releaseSeed(store, seed.id);
+        else store.setSeedStatus(seed.id, finalStatus);
       }
       if (shouldBreak) break;
     }

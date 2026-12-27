@@ -91,7 +91,7 @@ SQLite-backed via `wiki_seeds` table:
 | field | meaning |
 |-------|---------|
 | `query` | natural-language seed |
-| `status` | `pending` -> `active` -> `done`\|`failed`. A halt on the budget or on `fetcher-error` returns the `active` seed to `pending` |
+| `status` | `pending` -> `active` -> `done`\|`failed`. A halt on the budget or on `fetcher-error` returns the `active` seed to `pending`, unless a `cancel` closed it in the meantime |
 | `parent_id` | seed that produced this one |
 | `depth` | BFS depth from root |
 
