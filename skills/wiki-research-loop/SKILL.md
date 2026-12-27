@@ -47,7 +47,7 @@ node $SKILL_ROOT/scripts/research-loop.js cancel <slug>
 node $SKILL_ROOT/scripts/research-loop.js status
 ```
 
-CLI flags override `wiki.config.md` for one run only.
+CLI flags override `wiki.config.md` for one run only. A flag takes its value after a space or after `=`. `--force` forces a run alone or with the value `true`.
 
 ## Source fetchers
 
@@ -118,7 +118,7 @@ If `wiki.config.md` has `private: true`, a run that selects any fetcher not name
 
 ## Cron tick
 
-`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. The tick goes on to the next such wiki only when that run ended on its own and took no seed out of the queue: it failed before it claimed a seed, or it stopped with `halted: budget` or `halted: private`. Any other run ends the tick, so one tick fetches for one wiki at most. That includes a run that fails after it took a seed, and a run that the tick kills at the limit, which can leave its seed `active`. The tick reads a wiki's `wiki.config.md` just before that wiki's run. It leaves out a wiki whose config it cannot read, or whose `max_pages_per_run` is not a whole number of 0 or more, and names that wiki in the tick log. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
+`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. The tick goes on to the next such wiki only when that run ended on its own and took no seed out of the queue: it failed before it claimed a seed, or it stopped with `halted: budget` or `halted: private`. Any other run ends the tick, so one tick fetches for one wiki at most. That includes a run that fails after it took a seed, and a run that the tick kills at the limit, which can leave its seed `active`. After a run that refused, the tick starts another wiki only while it has been going for less than 10 minutes. The tick reads a wiki's `wiki.config.md` just before that wiki's run. It leaves out a wiki whose config it cannot read, or whose `max_pages_per_run` is not a whole number of 0 or more, and names that wiki in the tick log. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. The tick prints one line of JSON: `ran`, `exit`, `signal` and `halted` for the last wiki it started, and `refused` with every wiki whose run refused. No hook starts it.
 
 ## Output
 
@@ -138,7 +138,7 @@ Run log lines:
 [2026-05-08T10:42:03.020Z] seed-3 compiled wiki/questions/memory-consolidation-in-agents.md novelty=0.57
 ```
 
-A seed that does not fit the budget gets one line and no `fetcher=` line: `[2026-05-08T10:42:04.000Z] seed-4 over budget: needs 0.2, spent 0.4 of 0.5, run halted`.
+A seed that does not fit the budget gets one `over budget` line and no `hits=` line: `[2026-05-08T10:42:04.000Z] seed-4 over budget: needs 0.2, spent 0.4 of 0.5, run halted`. A fetcher whose estimate is not valid still adds its own `ERROR` line before it.
 
 ## Integration with `wiki-query`
 

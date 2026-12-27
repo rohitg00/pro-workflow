@@ -9,49 +9,50 @@ const repo = path.join(__dirname, '..', '..');
 const loopSource = path.join(repo, 'skills', 'wiki-research-loop', 'scripts', 'research-loop.js');
 const tickSource = path.join(repo, 'scripts', 'research-tick.js');
 
-// Stands in for dist/db/store.js. It keeps its rows in a JSON file, so a test can read them back,
-// and a seed that goes back to `pending` is claimed again, as it is in SQLite.
+// Stands in for dist/db/store.js. It keeps its rows in a JSON file, so a test can read them back.
+// Every call reads the file and writes it back, so a change that another process makes in between is kept,
+// and a seed that goes back to `pending` is claimed again, as in SQLite.
 function storeSource(stateFile) {
   return `
     const fs = require('node:fs');
     const file = ${JSON.stringify(stateFile)};
-    module.exports.createStore = () => {
-      const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const save = () => fs.writeFileSync(file, JSON.stringify(state));
-      const pending = slug => state.seeds.filter(seed => seed.wiki_slug === slug && seed.status === 'pending');
-      const taken = slug => state.seeds.filter(seed => seed.wiki_slug === slug && seed.status !== 'pending');
-      return {
-        // The tick counts a wiki's pending seeds, and the seeds that are out of its queue.
-        db: { prepare: sql => ({ get: slug => ({ n: (sql.includes("!= 'pending'") ? taken : pending)(slug).length }) }) },
-        listWikis: () => state.wikis,
-        getWiki: slug => state.wikis.find(wiki => wiki.slug === slug),
-        listWikiPages: () => [],
-        claimPendingSeed(slug) {
-          const seed = pending(slug).sort((a, b) => a.depth - b.depth || a.id - b.id)[0];
-          if (!seed) return undefined;
-          seed.status = 'active';
-          state.claims++;
-          save();
-          return { ...seed };
-        },
-        setSeedStatus(id, status) {
-          state.seeds.find(seed => seed.id === id).status = status;
-          save();
-        },
-        enqueueSeed(seed) {
-          const row = { id: state.seeds.length + 1, status: 'pending', ...seed };
-          state.seeds.push(row);
-          save();
-          return row;
-        },
-        upsertWikiPage(page) {
-          state.pages.push({ wiki: page.wiki_slug, path: page.rel_path });
-          save();
-          return { id: state.pages.length, ...page };
-        },
-        close() {},
-      };
+    const load = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    const change = edit => {
+      const state = load();
+      const result = edit(state);
+      fs.writeFileSync(file, JSON.stringify(state));
+      return result;
     };
+    const seedsOf = (state, slug, pending) =>
+      state.seeds.filter(seed => seed.wiki_slug === slug && (seed.status === 'pending') === pending);
+    module.exports.createStore = () => ({
+      // The tick counts a wiki's pending seeds, and lists the ids of the seeds that are out of its queue.
+      db: { prepare: () => ({
+        get: slug => ({ n: seedsOf(load(), slug, true).length }),
+        all: slug => seedsOf(load(), slug, false).map(seed => ({ id: seed.id })),
+      }) },
+      listWikis: () => load().wikis,
+      getWiki: slug => load().wikis.find(wiki => wiki.slug === slug),
+      listWikiPages: () => [],
+      claimPendingSeed: slug => change(state => {
+        const seed = seedsOf(state, slug, true).sort((a, b) => a.depth - b.depth || a.id - b.id)[0];
+        if (!seed) return undefined;
+        seed.status = 'active';
+        state.claims++;
+        return { ...seed };
+      }),
+      setSeedStatus: (id, status) => change(state => { state.seeds.find(seed => seed.id === id).status = status; }),
+      enqueueSeed: seed => change(state => {
+        const row = { id: state.seeds.length + 1, status: 'pending', ...seed };
+        state.seeds.push(row);
+        return row;
+      }),
+      upsertWikiPage: page => change(state => {
+        state.pages.push({ wiki: page.wiki_slug, path: page.rel_path });
+        return { id: state.pages.length, ...page };
+      }),
+      close() {},
+    });
   `;
 }
 
@@ -75,6 +76,18 @@ const FETCHERS = {
   unpriced: fetcherSource('undefined', CLAIM),
   picky: `module.exports = { match: () => false, estimateCost: () => ({ usd: 1 }), fetch: async () => { throw new Error('picky was called'); } };`,
   sleepy: `module.exports = { match: () => true, fetch: () => new Promise(resolve => setTimeout(() => resolve([]), 30000)) };`,
+  offline: `module.exports = { match: () => true, estimateCost: () => ({ usd: 0.2 }), fetch: async () => { throw new Error('offline'); } };`,
+  chatty: `module.exports = { match: () => true, estimateCost: query => { console.log('pricing', query); return { usd: 1 }; }, fetch: async () => [] };`,
+  // Stands in for a manual run at the same time: while this fetch runs, seed 1 goes back to the queue.
+  meddler: `
+    const fs = require('node:fs');
+    const stateFile = require('node:path').join(require('node:os').homedir(), '..', 'state.json');
+    module.exports = { match: () => true, estimateCost: () => ({ usd: 0.1 }), fetch: async () => {
+      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      state.seeds.find(seed => seed.id === 1).status = 'pending';
+      fs.writeFileSync(stateFile, JSON.stringify(state));
+      return [];
+    } };`,
 };
 
 const frontmatter = (slug, lines) => ['---', `slug: ${slug}`, ...lines, '---', ''].join('\n');
@@ -130,7 +143,17 @@ function fixture(t, configLines, others = {}) {
   const researchArgs = args => ['run', 'fixture', ...args];
   return {
     loop,
-    tickScript: tick,
+    // Gives the copy of the tick script another time limit.
+    setTickLimit(line, value) {
+      const source = fs.readFileSync(tick, 'utf8');
+      assert.ok(source.includes(line), `the tick script has no line ${line}`);
+      fs.writeFileSync(tick, source.replace(line, line.replace(/= .*;$/, `= ${value};`)));
+    },
+    editState(edit) {
+      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      edit(state);
+      fs.writeFileSync(stateFile, JSON.stringify(state));
+    },
     wikiFile: (slug, name) => path.join(root, 'wikis', slug, name),
     stopFile: path.join(home, '.pro-workflow', 'STOP'),
     research: (args = [], env) => run(loop, researchArgs(args), env),
@@ -183,7 +206,9 @@ test('a seed that lands exactly on the budget still runs', t => {
 });
 
 test('no fetcher of a seed is paid for when the seed as a whole does not fit the budget', t => {
-  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.50', 'fetchers: [priced, costly]'));
+  // Each fetcher fits the budget alone, so a check per fetcher would pay for one of them,
+  // whichever of the two files the loop loads first.
+  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.105', 'fetchers: [priced, cheap]'));
   const stats = files.research();
   assert.equal(stats.halted, 'budget');
   assert.equal(stats.cost_usd, 0);
@@ -205,6 +230,21 @@ test('a fetcher that does not match the seed is not priced and not called', t =>
   assert.equal(stats.pages, 1);
   assert.equal(stats.cost_usd, 0);
   assert.doesNotMatch(files.runLog(), /picky/);
+});
+
+test('a fetch that throws adds no cost and does not stop the other fetchers', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'max_depth: 0', 'fetchers: [offline, talker]'));
+  const stats = files.research();
+  assert.equal(stats.pages, 1);
+  assert.equal(stats.cost_usd, 0);
+  assert.match(files.runLog(), /seed-1 fetcher=offline ERROR offline/);
+});
+
+test('three pages in a row with nothing new end the run as converged', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'fetchers: [talker]'));
+  const stats = files.research(['--max-pages', '10']);
+  assert.equal(stats.halted, 'converged');
+  assert.equal(stats.pages, 4);
 });
 
 test('a fetcher whose estimate is not a number of 0 or more is left out of the seed', async t => {
@@ -254,9 +294,34 @@ test('only the boolean true enables the loop', async t => {
   }
 });
 
-test('--force runs a wiki that is not enabled', t => {
-  const files = fixture(t, autoResearch('enabled: false', 'fetchers: [talker]'));
-  assert.equal(files.research(['--force', ...onePage]).pages, 1);
+test('--force runs a wiki that is not enabled, and the text false does not force', async t => {
+  for (const [flag, runs] of [[['--force'], true], [['--force=true'], true], [['--force=false'], false], [['--force', 'false'], false]]) {
+    await t.test(flag.join(' '), t => {
+      const files = fixture(t, autoResearch('enabled: false', 'fetchers: [talker]'));
+      const stats = files.research([...flag, ...onePage]);
+      if (runs) assert.equal(stats.pages, 1);
+      else assert.equal(stats.halted, 'disabled');
+    });
+  }
+});
+
+test('a flag takes its value after = as well as after a space', async t => {
+  await t.test('--max-pages=1', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [talker]'));
+    assert.equal(files.research(['--max-pages=1']).pages, 1);
+  });
+  await t.test('--budget-usd=5', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [costly]'));
+    assert.equal(files.research().halted, 'budget');
+    assert.equal(files.research(['--budget-usd=5']).cost_usd, 1);
+  });
+  await t.test('--budget-usd=2oops is refused like any other limit', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [talker]'));
+    const result = files.failingResearch(['--budget-usd=2oops']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /not a valid limit: budget\./);
+    assert.equal(files.state().claims, 0);
+  });
 });
 
 test('a comment or capitals in the private value do not change the privacy guard', async t => {
@@ -319,15 +384,47 @@ test('the cron tick goes on to the next wiki when a run fails or the wiki refuse
       const result = files.tick();
       assert.equal(result.ran, 'second');
       assert.equal(result.exit, 0);
+      assert.deepEqual(result.refused.map(wiki => wiki.slug), ['fixture']);
       assert.match(files.tickLog(), logLine);
       const state = files.state();
       assert.deepEqual(state.pages, [secondPage]);
       assert.equal(state.seeds[0].status, 'pending');
     });
   }
+  await t.test('when every wiki refuses, the output names each of them and no seed changes', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'),
+      { second: autoResearch('enabled: true', 'max_depth: deep', 'fetchers: [talker]') });
+    const result = files.tick();
+    assert.equal(result.ran, 'second');
+    assert.equal(result.exit, 1);
+    assert.equal(result.halted, null);
+    assert.deepEqual(result.refused, [
+      { slug: 'fixture', exit: 0, halted: 'budget' },
+      { slug: 'second', exit: 1, halted: null },
+    ]);
+    const state = files.state();
+    assert.deepEqual(state.pages, []);
+    assert.deepEqual(state.seeds.map(seed => seed.status), ['pending', 'pending']);
+  });
+  await t.test('a fetcher that prints to stdout does not hide the halt reason', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [chatty]'), healthy);
+    assert.equal(files.tick().ran, 'second');
+    assert.match(files.tickLog(), /tick: fixture exit=0 halted=budget/);
+    assert.deepEqual(files.state().pages, [secondPage]);
+  });
+  await t.test('a run that closes its seed without a page ends the tick', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [cheap]'), healthy);
+    const result = files.tick();
+    assert.equal(result.ran, 'fixture');
+    assert.equal(result.halted, 'queue-empty');
+    assert.deepEqual(result.refused, []);
+    assert.deepEqual(files.state().pages, []);
+  });
   await t.test('a wiki that wrote its page ends the tick', t => {
     const files = fixture(t, autoResearch('enabled: true', 'fetchers: [talker]'), healthy);
-    assert.equal(files.tick().ran, 'fixture');
+    const result = files.tick();
+    assert.equal(result.ran, 'fixture');
+    assert.deepEqual(result.refused, []);
     assert.deepEqual(files.state().pages, [firstPage]);
   });
 });
@@ -393,16 +490,40 @@ test('the cron tick ends with a run that took a seed, even when that run failed'
 
 test('the cron tick ends with a run that it had to kill at the time limit', t => {
   const files = fixture(t, autoResearch('enabled: true', 'fetchers: [sleepy]'), healthy);
-  const source = fs.readFileSync(files.tickScript, 'utf8');
-  const limit = 'const RUN_LIMIT_MS = 10 * 60 * 1000;';
-  assert.ok(source.includes(limit), 'the time limit of the tick is not where this test changes it');
-  fs.writeFileSync(files.tickScript, source.replace(limit, 'const RUN_LIMIT_MS = 1500;'));
+  files.setTickLimit('const RUN_LIMIT_MS = 10 * 60 * 1000;', 1500);
   const result = files.tick();
   assert.equal(result.ran, 'fixture');
   assert.equal(result.signal, 'SIGKILL');
   const state = files.state();
   assert.deepEqual(state.pages, []);
   assert.equal(state.seeds[1].status, 'pending');
+});
+
+test('the cron tick starts no other wiki once its time is up', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'), healthy);
+  files.setTickLimit('const TICK_LIMIT_MS = RUN_LIMIT_MS;', 0);
+  const result = files.tick();
+  assert.equal(result.ran, 'fixture');
+  assert.deepEqual(result.refused.map(wiki => wiki.slug), ['fixture']);
+  assert.match(files.tickLog(), /tick: time limit reached, so no other wiki runs in this tick/);
+  assert.deepEqual(files.state().pages, []);
+});
+
+test('the cron tick sees the seed a run took when another seed went back to the queue meanwhile', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.15', 'max_depth: 0', 'fetchers: [meddler]'), healthy);
+  // Seed 1 is active, as a manual run would hold it, and seed 3 waits. The run closes seed 3 while seed 1 goes
+  // back to the queue, then halts on the budget at seed 1. As many seeds are out of the queue as before.
+  files.editState(state => {
+    state.seeds[0].status = 'active';
+    state.seeds.push({ id: 3, wiki_slug: 'fixture', query: 'other topic', depth: 0, parent_id: null, status: 'pending' });
+  });
+  const result = files.tick();
+  assert.equal(result.ran, 'fixture');
+  assert.equal(result.halted, 'budget');
+  assert.match(files.tickLog(), /tick: fixture took a seed before its run stopped, so no other wiki runs in this tick/);
+  const state = files.state();
+  assert.deepEqual(state.seeds.map(seed => seed.status), ['pending', 'pending', 'failed']);
+  assert.deepEqual(state.pages, []);
 });
 
 test('the cron tick reports a loop script that it cannot load, after it checked the STOP file', t => {
@@ -452,6 +573,8 @@ test('a limit that is not a whole value of 0 or more stops the run before it cla
     ['--max-depth deep', config(), ['--max-depth', 'deep'], /not a valid limit: max depth\./],
     ['--max-depth -1', config(), ['--max-depth', '-1'], /not a valid limit: max depth\./],
     ['--max-pages 2oops', config(), ['--max-pages', '2oops'], /not a valid limit: max pages\./],
+    ['--max-pages -1', config(), ['--max-pages', '-1'], /not a valid limit: max pages\./],
+    ['max_depth: 1.5', config('max_depth: 1.5'), [], /not a valid limit: max depth\./],
     ['--max-pages with no value', config(), ['--max-pages'], /not a valid limit: max pages\./],
     ['max_pages_per_run: 2.5', config('max_pages_per_run: 2.5'), [], /not a valid limit: max pages\./],
     ['two at once', config('max_depth: deep'), ['--max-pages', 'many'], /not a valid limit: max pages, max depth\./],
@@ -467,6 +590,10 @@ test('a limit that is not a whole value of 0 or more stops the run before it cla
   await t.test('budget_usd: false falls back to the default budget', t => {
     const files = fixture(t, autoResearch('enabled: true', 'budget_usd: false', 'fetchers: [costly]'));
     assert.equal(files.research().halted, 'budget');
+  });
+  await t.test('3.0 and 1e0 are whole numbers', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'max_depth: 3.0', 'fetchers: [talker]'));
+    assert.equal(files.research(['--max-pages', '1e0']).pages, 1);
   });
 });
 

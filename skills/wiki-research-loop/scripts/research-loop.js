@@ -25,6 +25,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
+      // `--max-pages=1` is `--max-pages 1`. Without this the flag was stored under the key `max-pages=1`
+      // and the limit was dropped without a word.
+      const equals = a.indexOf('=');
+      if (equals !== -1) { out[a.slice(2, equals)] = a.slice(equals + 1); continue; }
       const key = a.slice(2);
       const next = argv[i + 1];
       if (next && !next.startsWith('--')) { out[key] = next; i++; }
@@ -219,7 +223,9 @@ async function runOne(slug, args) {
     const cfg = readWikiConfig(wiki.root_path);
     const auto = cfg.auto_research || {};
     // Only the boolean `true` opts a wiki in. Any other value, such as a mistyped one, leaves it off.
-    const enabled = auto.enabled === true || !!args.force;
+    // `--force` alone, or with the value true. The text false after the flag does not force a run.
+    const forced = args.force === true || /^true$/i.test(args.force);
+    const enabled = auto.enabled === true || forced;
     if (!enabled) { log(`auto_research.enabled is not true in ${slug}/wiki.config.md (use --force to override)`); return { halted: 'disabled' }; }
 
     const isPrivate = !!(cfg.private);
