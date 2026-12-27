@@ -1,6 +1,6 @@
 ---
 name: wiki-research-loop
-description: Auto-grow a pro-workflow wiki by running a page-capped BFS research loop over pluggable source fetchers (web, arXiv, GitHub). Each iteration pops a seed from the queue, fetches search snippets, arXiv abstracts and GitHub repository descriptions, drafts a wiki page from them, scores its novelty against existing pages, enqueues follow-up seeds. Halts on page cap, convergence, the kill switch, or an empty queue. Use when the user says "research <topic>", "grow the <slug> wiki", "auto-research", or wants a wiki extended from search results.
+description: Auto-grow a pro-workflow wiki by running a page-capped BFS research loop over pluggable source fetchers (web, arXiv, GitHub). Each iteration pops a seed from the queue, fetches search snippets, arXiv abstracts and GitHub repository descriptions, drafts a wiki page from them, scores its novelty against existing pages, enqueues follow-up seeds. Halts on page cap, budget cap, convergence, the kill switch, or an empty queue. Use when the user says "research <topic>", "grow the <slug> wiki", "auto-research", or wants a wiki extended from search results.
 user-invocable: true
 ---
 
@@ -21,19 +21,18 @@ seed-queue (pending) -> next-seed
   -> write wiki/questions/<query-slug>.md and upsert the page (auto-FTS-index)
   -> enqueue up to 3 follow-up seeds (max-depth gate)
   -> mark seed done, failed or pending
-  -> if page cap OR convergence OR kill-switch OR empty queue -> halt
+  -> if page cap OR budget OR convergence OR kill-switch OR empty queue -> halt
 ```
 
 ## Halt conditions (any one trips)
 
 - `max_pages_per_run` written
+- The next fetch would take the run past `budget_usd`
 - No pending seed is left. A seed deeper than `max_depth` is closed without a fetch, and follow-ups past `max_depth` are not queued.
 - 3 consecutive pages in one run each add < 5 % new words (convergence)
 - File `~/.pro-workflow/STOP` exists (operator kill-switch)
-- `wiki.config.md` `auto_research.enabled: false` (`--force` overrides it for one run)
+- `wiki.config.md` `auto_research.enabled` is not `true` (`--force` overrides it for one run)
 - Wiki `private: true` AND any non-local fetcher selected
-
-`budget_usd` does not end a run today. See Budget enforcement.
 
 ## Commands
 
@@ -75,11 +74,13 @@ Standalone CLI runs load custom fetchers from `~/.pro-workflow/fetchers/<name>.j
 
 ## Budget enforcement
 
-Before each fetch the loop checks whether the run total plus that fetcher's `estimateCost` would pass `budget_usd`. If it would, the fetcher is not called. The run does not end there today: the seed goes back to the queue and is claimed again, so stop such a run with the kill switch. The three built-in fetchers report a cost of 0 and never reach this, so the budget only matters for a custom fetcher that reports a cost.
+Before each fetch the loop checks whether the run total plus that fetcher's `estimateCost` would pass `budget_usd`. If it would, the fetcher is not called, the run ends with `halted: budget`, and the seed goes back to `pending`. The three built-in fetchers report a cost of 0, so the budget only matters for a custom fetcher that reports a cost.
+
+The next run claims that seed first, and what was already fetched for it is not kept. If the fetchers of one seed cost more than `budget_usd`, no run gets past that seed until the budget is raised.
 
 The loop reads only `usd` from `estimateCost` and ignores `tokens`.
 
-Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`.
+Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`. A limit of 0 in `wiki.config.md` is used as written unless a flag or an env value replaces it: `max_pages_per_run: 0` writes no page and the cron tick skips that wiki, `max_depth: 0` queues no follow-up seed, and `budget_usd: 0` stops at the first fetcher that reports a cost. A limit that is not a number ends the run with an error before any fetch.
 
 ## Seed queue
 
@@ -88,7 +89,7 @@ SQLite-backed via `wiki_seeds` table:
 | field | meaning |
 |-------|---------|
 | `query` | natural-language seed |
-| `status` | `pending` → `active` → `done`\|`failed` |
+| `status` | `pending` -> `active` -> `done`\|`failed`. A budget halt returns the `active` seed to `pending` |
 | `parent_id` | seed that produced this one |
 | `depth` | BFS depth from root |
 
@@ -116,7 +117,7 @@ If `wiki.config.md` has `private: true`, a run that selects any fetcher not name
 
 ## Cron tick
 
-`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. No hook starts it.
+`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
 
 ## Output
 
@@ -142,7 +143,7 @@ The loop saves each page with the store's `upsertWikiPage`. Database triggers ke
 
 ## Status
 
-Ships: loop driver, seed queue, web/arxiv/github fetchers, a per-fetcher budget check, convergence detector, kill-switch, manual `run` command, cron tick script.
+Ships: loop driver, seed queue, web/arxiv/github fetchers, budget cap, convergence detector, kill-switch, manual `run` command, cron tick script.
 
 Defers:
 - Reading result pages (fetchers return snippets, abstracts and descriptions)

@@ -53,4 +53,4 @@ Adjust per flavor.
 ## Auto-research
 
 Loop is opt-in. Set `auto_research.enabled: true` to let `wiki-research-loop` run on this wiki.
-The loop stops at `max_pages_per_run`, on convergence, or when no seed is pending.
+The loop stops at `max_pages_per_run`, at `budget_usd`, on convergence, or when no seed is pending.

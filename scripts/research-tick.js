@@ -15,27 +15,6 @@ function getStore() {
   return require(distPath).createStore();
 }
 
-function readWikiConfig(rootPath) {
-  const cfgPath = path.join(rootPath, 'wiki.config.md');
-  if (!fs.existsSync(cfgPath)) return {};
-  const raw = fs.readFileSync(cfgPath, 'utf8');
-  const m = raw.match(/^---\s*\n([\s\S]*?)\n---/);
-  if (!m) return {};
-  const obj = {}; let nested = null;
-  for (const line of m[1].split('\n')) {
-    if (!line.trim()) continue;
-    const indent = line.match(/^(\s*)/)[1].length;
-    const trimmed = line.trim();
-    const kv = trimmed.match(/^([A-Za-z_]+):\s*(.*)$/);
-    if (!kv) continue;
-    const k = kv[1], v = kv[2];
-    const parsed = v === '' ? {} : (v === 'true' ? true : v === 'false' ? false : (/^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v));
-    if (indent === 0) { obj[k] = parsed; nested = (typeof parsed === 'object') ? obj[k] : null; }
-    else if (nested) nested[k] = parsed;
-  }
-  return obj;
-}
-
 function appendLog(line) {
   fs.mkdirSync(path.dirname(TICK_LOG), { recursive: true });
   fs.appendFileSync(TICK_LOG, `[${new Date().toISOString()}] ${line}\n`);
@@ -43,6 +22,15 @@ function appendLog(line) {
 
 function tick() {
   if (fs.existsSync(STOP_FILE)) { appendLog('skip: STOP file present'); return { skipped: 'stop' }; }
+  // The loop's own reader of wiki.config.md, so the tick and the loop agree on which wikis are enabled.
+  let readWikiConfig;
+  try {
+    ({ readWikiConfig } = require(LOOP_SCRIPT));
+  } catch (e) {
+    const reason = String(e.message).split('\n')[0];
+    appendLog(`error: cannot load the loop script: ${reason}`);
+    return { skipped: 'loop-script', error: reason };
+  }
   const store = getStore();
   let target = null;
   try {
@@ -50,7 +38,8 @@ function tick() {
     for (const w of wikis) {
       const cfg = readWikiConfig(w.root_path);
       const auto = cfg.auto_research || {};
-      if (!auto.enabled) continue;
+      // A page limit of 0 pauses a wiki. The tick passes --max-pages 1, which would override that limit.
+      if (auto.enabled !== true || auto.max_pages_per_run === 0) continue;
       const pending = store.db.prepare(`SELECT COUNT(*) AS n FROM wiki_seeds WHERE wiki_slug = ? AND status = 'pending'`).get(w.slug);
       if (!pending || !pending.n) continue;
       target = w; break;
@@ -67,7 +56,10 @@ function tick() {
   });
   if (r.error) appendLog(`error: ${r.error.message}`);
   if (r.signal) appendLog(`signal: ${r.signal}`);
-  appendLog(`tick: ${target.slug} exit=${r.status}`);
+  // Say why a run stopped early, for example `halted=budget`: the exit code is 0 for that too.
+  let halted = null;
+  try { halted = JSON.parse(r.stdout).halted; } catch { /* the loop printed no stats */ }
+  appendLog(`tick: ${target.slug} exit=${r.status}${halted ? ` halted=${halted}` : ''}`);
   if (r.stderr) appendLog(`stderr: ${r.stderr.slice(0, 500)}`);
   return { ran: target.slug, exit: r.status, error: r.error?.message, signal: r.signal };
 }

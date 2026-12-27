@@ -14,15 +14,15 @@ Provider-agnostic literature-survey artifact generator. Output flows into a pro-
 |------|--------------|
 | Hardcoded Kimi K2.6 on Fireworks | Provider-agnostic (Anthropic/OpenAI/OpenRouter/Fireworks/custom) |
 | Output = single-file HTML with inline SVG | Output = wiki markdown page + bibliography rows in `sources.md` |
-| One-off artifact, no follow-up | Persists in FTS5 index; reused by `wiki-research-loop` |
-| Manual run only | Composable with `/wiki research` for auto-bibliography expansion |
+| One-off artifact, no follow-up | Persists in FTS5 index, where `wiki-query` finds it |
+| Manual run only | Manual run. `/wiki research` takes no seeds from the survey or its bibliography. Once indexed, the survey counts as an existing page in the loop's novelty score |
 
 ## When to use
 
 - "Survey on <topic>" / "lit review on <topic>"
 - Onboarding a new domain — generate the map-of-the-field
 - After a wiki has 10-30 sources, compile a synthesis page over them
-- Pre-step before `/wiki research` runs: gives the loop a high-quality seed bundle
+- Before `/wiki research`: gives you a map of the field to pick seed questions from. Queue them with `/wiki seed`
 
 ## Inputs
 

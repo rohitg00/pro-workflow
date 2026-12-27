@@ -71,7 +71,7 @@ function readWikiConfig(rootPath) {
     const trimmed = line.trim();
     const kv = trimmed.match(/^([A-Za-z_]+):\s*(.*)$/);
     if (!kv) continue;
-    const k = kv[1], v = kv[2];
+    const k = kv[1], v = stripComment(kv[2]);
     if (indent === 0) {
       if (v === '') { obj[k] = {}; nested = obj[k]; }
       else { obj[k] = parseScalar(v); nested = null; }
@@ -82,12 +82,29 @@ function readWikiConfig(rootPath) {
   return obj;
 }
 
+// As in YAML, a `#` starts a comment at the start of a value or after whitespace.
+// A quoted value ends at its closing quote, so a `#` inside the quotes stays.
+function stripComment(value) {
+  const first = value[0];
+  if (first === '"' || first === "'") {
+    const end = value.indexOf(first, 1);
+    return end === -1 ? value : value.slice(0, end + 1);
+  }
+  return value.replace(/(^|\s+)#.*$/, '');
+}
+
 function parseScalar(v) {
   if (/^\[.*\]$/.test(v)) return v.slice(1, -1).split(',').map(s => s.trim()).filter(Boolean);
-  if (v === 'true') return true;
-  if (v === 'false') return false;
+  if (/^true$/i.test(v)) return true;
+  if (/^false$/i.test(v)) return false;
   if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
   return v;
+}
+
+// The first value that was given. A 0 from a flag, the environment or wiki.config.md counts as given.
+// A `false` does not: it falls through to the next source.
+function firstSet(...values) {
+  return values.find(value => value !== undefined && value !== null && value !== '' && value !== false);
 }
 
 function tokenize(text) {
@@ -171,8 +188,9 @@ async function runOne(slug, args) {
     if (!wiki) die(`unknown wiki: ${slug}`);
     const cfg = readWikiConfig(wiki.root_path);
     const auto = cfg.auto_research || {};
-    const enabled = !!(auto.enabled || args.force);
-    if (!enabled) { log(`auto_research.enabled is false in ${slug}/wiki.config.md (use --force to override)`); return { halted: 'disabled' }; }
+    // Only the boolean `true` opts a wiki in. Any other value, such as a mistyped one, leaves it off.
+    const enabled = auto.enabled === true || !!args.force;
+    if (!enabled) { log(`auto_research.enabled is not true in ${slug}/wiki.config.md (use --force to override)`); return { halted: 'disabled' }; }
 
     const isPrivate = !!(cfg.private);
     const fetcherNames = (args.fetchers ? String(args.fetchers).split(',') : auto.fetchers) || ['web', 'arxiv', 'github'];
@@ -181,9 +199,15 @@ async function runOne(slug, args) {
       return { halted: 'private' };
     }
 
-    const maxPages = parseInt(args['max-pages'] || process.env.WIKI_LOOP_MAX_PAGES || auto.max_pages_per_run || 5, 10);
-    const maxDepth = parseInt(args['max-depth'] || process.env.WIKI_LOOP_MAX_DEPTH || auto.max_depth || 3, 10);
-    const budget = parseFloat(args['budget-usd'] || process.env.WIKI_LOOP_BUDGET_USD || auto.budget_usd || 0.50);
+    const maxPages = parseInt(firstSet(args['max-pages'], process.env.WIKI_LOOP_MAX_PAGES, auto.max_pages_per_run, 5), 10);
+    const maxDepth = parseInt(firstSet(args['max-depth'], process.env.WIKI_LOOP_MAX_DEPTH, auto.max_depth, 3), 10);
+    const budget = parseFloat(firstSet(args['budget-usd'], process.env.WIKI_LOOP_BUDGET_USD, auto.budget_usd, 0.50));
+    // NaN compares false with everything, so a mistyped limit would switch that limit off. Stop instead.
+    const limits = { 'max pages': maxPages, 'max depth': maxDepth, 'budget': budget };
+    const invalid = Object.keys(limits).filter(name => !Number.isFinite(limits[name]));
+    if (invalid.length) {
+      die(`not a number: ${invalid.join(', ')}. Check the flags, the WIKI_LOOP_* variables and auto_research in ${slug}/wiki.config.md`);
+    }
 
     const fetchers = loadFetchers(fetcherNames);
     if (Object.keys(fetchers).length === 0) die(`no usable fetchers among: ${fetcherNames.join(',')}`);
@@ -210,10 +234,12 @@ async function runOne(slug, args) {
           try {
             if (!fetcher.match(seed.query)) continue;
             const cost = fetcher.estimateCost ? fetcher.estimateCost(seed.query) : { usd: 0 };
-            if (stats.cost_usd + (cost.usd || 0) > budget) {
+            // The margin keeps a fetch that lands exactly on the budget: 0.1 + 0.1 + 0.1 is just over 0.3 in floating point.
+            if (stats.cost_usd + (cost.usd || 0) > budget + 1e-9) {
               stats.halted = 'budget';
               finalStatus = 'pending';
               shouldBreak = true;
+              stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} over budget, run halted`);
               break;
             }
             const hits = await fetcher.fetch(seed.query, { limit: 3 });
@@ -224,7 +250,8 @@ async function runOne(slug, args) {
             stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
           }
         }
-        if (shouldBreak) continue;
+        // Over budget: leave the loop. The `finally` below returns the seed to the queue first.
+        if (shouldBreak) break;
 
         const compiled = compilePage(seed, docs, prevPages);
         if (!compiled) {
@@ -366,4 +393,7 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+// scripts/research-tick.js and the tests load this file for readWikiConfig.
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+
+module.exports = { readWikiConfig };
