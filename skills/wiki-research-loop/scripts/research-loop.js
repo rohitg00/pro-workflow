@@ -271,13 +271,24 @@ async function runOne(slug, args) {
         // Price the whole seed before any fetch, so a run never pays for some of a seed's fetchers
         // and then halts on the budget.
         const planned = [];
+        let faulty = 0;
         for (const [name, fetcher] of Object.entries(fetchers)) {
           try {
             if (!fetcher.match(seed.query)) continue;
             planned.push({ name, fetcher, usd: estimatedUsd(fetcher, seed.query) });
           } catch (e) {
+            faulty++;
             stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
           }
+        }
+        // Every fetcher this seed could use was left out for a fault of its own, such as an estimate that is not
+        // a number. The seed is not at fault, and the next seed would meet the same fetchers. So the seed goes
+        // back to the queue and the run ends, where it would otherwise close seed after seed as failed.
+        if (!planned.length && faulty) {
+          stats.halted = 'fetcher-error';
+          finalStatus = 'pending';
+          stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} no fetcher left to use, run halted`);
+          break;
         }
         const seedCost = planned.reduce((sum, plan) => sum + plan.usd, 0);
         // The relative margin keeps a seed that lands exactly on the budget (0.1 + 0.1 + 0.1 is just over 0.3

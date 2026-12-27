@@ -279,6 +279,22 @@ test('a fetcher whose estimate is not a number of 0 or more is left out of the s
     assert.equal(stats.cost_usd, 0);
     assert.doesNotMatch(files.runLog(), /hits=/);
   });
+  await t.test('a seed with no other fetcher goes back to the queue and the run ends', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [nan]'));
+    const stats = files.research();
+    assert.equal(stats.halted, 'fetcher-error');
+    assert.equal(stats.pages, 0);
+    const state = files.state();
+    assert.equal(state.claims, 1);
+    assert.equal(state.seeds[0].status, 'pending');
+    assert.match(files.runLog(), /seed-1 no fetcher left to use, run halted/);
+  });
+  await t.test('a seed that no fetcher matches is still closed as failed', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [picky]'));
+    const stats = files.research();
+    assert.equal(stats.halted, 'queue-empty');
+    assert.equal(files.state().seeds[0].status, 'failed');
+  });
   await t.test('an estimate with no usd counts as free', t => {
     const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0', 'max_depth: 0', 'fetchers: [unpriced]'));
     const stats = files.research();
@@ -390,6 +406,7 @@ test('the cron tick goes on to the next wiki when a run fails or the wiki refuse
     ['a limit that is not a number', autoResearch('enabled: true', 'budget_usd: $0.50', 'fetchers: [talker]'), /tick: fixture exit=1/],
     ['a seed that never fits the budget', autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'), /tick: fixture exit=0 halted=budget/],
     ['a private wiki with a web fetcher', ['private: true', ...autoResearch('enabled: true', 'fetchers: [talker]')], /tick: fixture exit=0 halted=private/],
+    ['a wiki whose only fetcher has no valid estimate', autoResearch('enabled: true', 'fetchers: [nan]'), /tick: fixture exit=0 halted=fetcher-error/],
   ]) {
     await t.test(name, t => {
       const files = fixture(t, firstWiki, healthy);

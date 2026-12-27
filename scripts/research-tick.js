@@ -131,7 +131,7 @@ function runOnePage(slug) {
   // A run refuses when it ends on its own with an error, or with a halt that the wiki's own settings cause.
   // A run that the tick killed at the time limit, or could not start, is no refusal: it may have been at work.
   const endedOnItsOwn = !r.error && !r.signal;
-  const refused = endedOnItsOwn && (r.status !== 0 || halted === 'budget' || halted === 'private');
+  const refused = endedOnItsOwn && (r.status !== 0 || ['budget', 'private', 'fetcher-error'].includes(halted));
   return { slug, exit: r.status, error: r.error?.message, signal: r.signal, halted, refused };
 }
 
