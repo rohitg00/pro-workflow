@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readHookInput } = require('./lib/hook-input');
 
 function getTempDir() {
   return path.join(os.tmpdir(), 'pro-workflow');
@@ -14,9 +15,10 @@ function ensureDir(dir) {
 }
 
 async function main() {
-  const rawSessionId = process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
+  const input = await readHookInput();
+  const rawSessionId = input.session_id || process.env.CLAUDE_SESSION_ID || String(process.ppid) || 'default';
   // Sanitize sessionId to prevent path traversal
-  const sessionId = rawSessionId.replace(/[^a-zA-Z0-9_-]/g, '') || 'default';
+  const sessionId = String(rawSessionId).replace(/[^a-zA-Z0-9_-]/g, '') || 'default';
   const tempDir = getTempDir();
   ensureDir(tempDir);
 
