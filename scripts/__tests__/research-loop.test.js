@@ -121,6 +121,7 @@ function fixture(t, configLines, others = {}) {
   const researchArgs = args => ['run', 'fixture', ...args];
   return {
     loop,
+    configPath: slug => path.join(root, 'wikis', slug, 'wiki.config.md'),
     stopFile: path.join(home, '.pro-workflow', 'STOP'),
     research: (args = [], env) => run(loop, researchArgs(args), env),
     failingResearch: (args = [], env) => spawn(loop, researchArgs(args), env),
@@ -137,6 +138,9 @@ function fixture(t, configLines, others = {}) {
 const autoResearch = (...lines) => ['auto_research:', ...lines.map(line => `  ${line}`)];
 const onePage = ['--max-pages', '1'];
 const firstPage = { wiki: 'fixture', path: path.join('wiki', 'questions', 'agent-memory.md') };
+// The page of the wiki that `others` adds behind the first one, and that wiki, healthy.
+const secondPage = { wiki: 'second', path: path.join('wiki', 'questions', 'topic-2.md') };
+const healthy = { second: autoResearch('enabled: true', 'fetchers: [talker]') };
 
 test('a seed over the budget ends the run and goes back to the queue', t => {
   const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'));
@@ -232,11 +236,16 @@ test('the cron tick skips a wiki that is not enabled, is paused or has no pendin
       assert.equal(files.state().claims, 0);
     });
   }
-  await t.test('max_pages_per_run: 0', t => {
-    const files = fixture(t, autoResearch('enabled: true', 'max_pages_per_run: 0', 'fetchers: [talker]'));
-    assert.deepEqual(files.tick(), { skipped: 'no-target' });
-    assert.equal(files.state().claims, 0);
-  });
+  // Each of these is a page limit of 0 to the loop, so it is one to the tick too.
+  for (const zero of ['0', '+0', '0.0']) {
+    await t.test(`max_pages_per_run: ${zero}`, t => {
+      const files = fixture(t, autoResearch('enabled: true', `max_pages_per_run: ${zero}`, 'fetchers: [talker]'));
+      assert.deepEqual(files.tick(), { skipped: 'no-target' });
+      assert.equal(files.research().pages, 0);
+      assert.equal(files.state().claims, 0);
+      assert.doesNotMatch(files.tickLog(), /max_pages_per_run/);
+    });
+  }
   await t.test('no pending seed', t => {
     const files = fixture(t, autoResearch('enabled: true', 'max_depth: 0', 'fetchers: [talker]'));
     assert.equal(files.research(onePage).pages, 1);
@@ -245,8 +254,6 @@ test('the cron tick skips a wiki that is not enabled, is paused or has no pendin
 });
 
 test('the cron tick goes on to the next wiki when a run fails or the wiki refuses it', async t => {
-  const healthy = { second: autoResearch('enabled: true', 'fetchers: [talker]') };
-  const secondPage = { wiki: 'second', path: path.join('wiki', 'questions', 'topic-2.md') };
   for (const [name, firstWiki, logLine] of [
     ['a limit that is not a number', autoResearch('enabled: true', 'budget_usd: $0.50', 'fetchers: [talker]'), /tick: fixture exit=1/],
     ['a seed that never fits the budget', autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'), /tick: fixture exit=0 halted=budget/],
@@ -267,6 +274,52 @@ test('the cron tick goes on to the next wiki when a run fails or the wiki refuse
     const files = fixture(t, autoResearch('enabled: true', 'fetchers: [talker]'), healthy);
     assert.equal(files.tick().ran, 'fixture');
     assert.deepEqual(files.state().pages, [firstPage]);
+  });
+});
+
+test('the cron tick keeps out a wiki whose own page limit the loop would refuse', async t => {
+  for (const value of ['"0"', '2.5', 'lots', '-1']) {
+    await t.test(`max_pages_per_run: ${value}`, t => {
+      const files = fixture(t, autoResearch('enabled: true', `max_pages_per_run: ${value}`, 'fetchers: [talker]'), healthy);
+      assert.match(files.failingResearch().stderr, /not a valid limit: max pages\./);
+      assert.equal(files.tick().ran, 'second');
+      const log = files.tickLog();
+      assert.match(log, /skip: fixture: max_pages_per_run in wiki\.config\.md is not a whole number of 0 or more/);
+      assert.doesNotMatch(log, /tick: running fixture/);
+      const state = files.state();
+      assert.deepEqual(state.pages, [secondPage]);
+      assert.equal(state.seeds[0].status, 'pending');
+    });
+  }
+});
+
+test('the cron tick keeps out only the wiki whose config it cannot read', async t => {
+  const config = healthy.second;
+  // A directory in place of the file: a read of it fails for every user, root included.
+  const breakConfig = (files, slug) => {
+    fs.rmSync(files.configPath(slug));
+    fs.mkdirSync(files.configPath(slug));
+  };
+  await t.test('the first wiki', t => {
+    const files = fixture(t, config, healthy);
+    breakConfig(files, 'fixture');
+    assert.equal(files.tick().ran, 'second');
+    assert.match(files.tickLog(), /skip: fixture: cannot read wiki\.config\.md: \S/);
+    assert.deepEqual(files.state().pages, [secondPage]);
+  });
+  await t.test('a wiki behind the one that takes the tick is not read', t => {
+    const files = fixture(t, config, healthy);
+    breakConfig(files, 'second');
+    assert.equal(files.tick().ran, 'fixture');
+    assert.doesNotMatch(files.tickLog(), /cannot read/);
+    assert.deepEqual(files.state().pages, [firstPage]);
+  });
+  await t.test('the only wiki', t => {
+    const files = fixture(t, config);
+    breakConfig(files, 'fixture');
+    assert.deepEqual(files.tick(), { skipped: 'no-target' });
+    assert.match(files.tickLog(), /skip: fixture: cannot read wiki\.config\.md: \S/);
+    assert.equal(files.state().claims, 0);
   });
 });
 

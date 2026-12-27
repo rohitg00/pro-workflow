@@ -20,40 +20,60 @@ function appendLog(line) {
   fs.appendFileSync(TICK_LOG, `[${new Date().toISOString()}] ${line}\n`);
 }
 
+const firstLine = error => String(error.message).split('\n')[0];
+
 function tick() {
   if (fs.existsSync(STOP_FILE)) { appendLog('skip: STOP file present'); return { skipped: 'stop' }; }
-  // The loop's own reader of wiki.config.md, so the tick and the loop agree on which wikis are enabled.
-  let readWikiConfig;
+  // The loop's own reading of wiki.config.md, so the tick and the loop agree on which wikis are enabled or paused.
+  let loop;
   try {
-    ({ readWikiConfig } = require(LOOP_SCRIPT));
+    loop = require(LOOP_SCRIPT);
   } catch (e) {
-    const reason = String(e.message).split('\n')[0];
+    const reason = firstLine(e);
     appendLog(`error: cannot load the loop script: ${reason}`);
     return { skipped: 'loop-script', error: reason };
   }
+
   const store = getStore();
-  const targets = [];
+  let queued;
   try {
-    for (const w of store.listWikis()) {
-      const cfg = readWikiConfig(w.root_path);
-      const auto = cfg.auto_research || {};
-      // A page limit of 0 pauses a wiki. The tick passes --max-pages 1, which would override that limit.
-      if (auto.enabled !== true || auto.max_pages_per_run === 0) continue;
-      const pending = store.db.prepare(`SELECT COUNT(*) AS n FROM wiki_seeds WHERE wiki_slug = ? AND status = 'pending'`).get(w.slug);
-      if (pending && pending.n) targets.push(w);
-    }
+    const pending = store.db.prepare(`SELECT COUNT(*) AS n FROM wiki_seeds WHERE wiki_slug = ? AND status = 'pending'`);
+    queued = store.listWikis().filter(wiki => pending.get(wiki.slug)?.n);
   } finally { store.close(); }
 
-  if (!targets.length) { appendLog('skip: no opted-in wiki with pending seeds'); return { skipped: 'no-target' }; }
-
+  // A wiki's config is read just before its own run, and only when no wiki before it took the tick.
+  // So a config that cannot be read keeps one wiki out, and a change to a config is seen up to the start of that run.
   // A wiki whose run fails, or whose own settings refuse the run, leaves its queue as it was.
   // The tick then goes on to the next wiki, so one such wiki does not hold up the ones behind it.
   let last;
-  for (const target of targets) {
-    last = runOnePage(target.slug);
+  for (const wiki of queued) {
+    if (!mayRun(wiki, loop)) continue;
+    last = runOnePage(wiki.slug);
     if (!last.refused) break;
   }
+  if (!last) { appendLog('skip: no opted-in wiki with pending seeds'); return { skipped: 'no-target' }; }
   return { ran: last.slug, exit: last.exit, error: last.error, signal: last.signal };
+}
+
+// Whether the tick may start a run for this wiki. A reason that the owner has to fix goes to the tick log.
+function mayRun(wiki, { readWikiConfig, configuredPageLimit, isWholeLimit }) {
+  let auto;
+  try {
+    auto = readWikiConfig(wiki.root_path).auto_research || {};
+  } catch (e) {
+    appendLog(`skip: ${wiki.slug}: cannot read wiki.config.md: ${firstLine(e)}`);
+    return false;
+  }
+  if (auto.enabled !== true) return false;
+  // The tick passes --max-pages 1, which replaces the wiki's own page limit. So the tick checks that limit here,
+  // as the loop reads it: 0 pauses the wiki, and a value the loop would refuse keeps the wiki out.
+  const pageLimit = configuredPageLimit(auto);
+  if (pageLimit === 0) return false;
+  if (!isWholeLimit(pageLimit)) {
+    appendLog(`skip: ${wiki.slug}: max_pages_per_run in wiki.config.md is not a whole number of 0 or more`);
+    return false;
+  }
+  return true;
 }
 
 function runOnePage(slug) {

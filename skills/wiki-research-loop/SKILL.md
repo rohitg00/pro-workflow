@@ -117,7 +117,7 @@ If `wiki.config.md` has `private: true`, a run that selects any fetcher not name
 
 ## Cron tick
 
-`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. When that run fails, or stops with `halted: budget` or `halted: private`, the tick goes on to the next such wiki. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
+`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. When that run fails, or stops with `halted: budget` or `halted: private`, the tick goes on to the next such wiki. The tick reads a wiki's `wiki.config.md` just before that wiki's run. It leaves out a wiki whose config it cannot read, or whose `max_pages_per_run` is not a whole number of 0 or more, and names that wiki in the tick log. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
 
 ## Output
 

@@ -114,6 +114,15 @@ function toNumber(value) {
   return Number(value);
 }
 
+// Max pages and max depth take a whole number of 0 or more.
+const isWholeLimit = value => Number.isInteger(value) && value >= 0;
+
+// The page limit that a wiki sets for itself, or the default. NaN when the value is not a number.
+// The cron tick reads the limit here too, so that both agree on which wikis are paused.
+function configuredPageLimit(auto) {
+  return toNumber(firstSet(auto.max_pages_per_run, 5));
+}
+
 function tokenize(text) {
   return new Set((text.toLowerCase().match(/[a-z0-9_]{4,}/g) || []));
 }
@@ -206,15 +215,14 @@ async function runOne(slug, args) {
       return { halted: 'private' };
     }
 
-    const maxPages = toNumber(firstSet(args['max-pages'], process.env.WIKI_LOOP_MAX_PAGES, auto.max_pages_per_run, 5));
+    const maxPages = toNumber(firstSet(args['max-pages'], process.env.WIKI_LOOP_MAX_PAGES, configuredPageLimit(auto)));
     const maxDepth = toNumber(firstSet(args['max-depth'], process.env.WIKI_LOOP_MAX_DEPTH, auto.max_depth, 3));
     const budget = toNumber(firstSet(args['budget-usd'], process.env.WIKI_LOOP_BUDGET_USD, auto.budget_usd, 0.50));
     // NaN compares false with everything, so a mistyped limit would switch that limit off,
     // and a negative depth would close every seed unread. Stop instead.
-    const wholeNumber = value => Number.isInteger(value) && value >= 0;
     const invalid = [];
-    if (!wholeNumber(maxPages)) invalid.push('max pages');
-    if (!wholeNumber(maxDepth)) invalid.push('max depth');
+    if (!isWholeLimit(maxPages)) invalid.push('max pages');
+    if (!isWholeLimit(maxDepth)) invalid.push('max depth');
     if (!Number.isFinite(budget) || budget < 0) invalid.push('budget');
     if (invalid.length) {
       die(`not a valid limit: ${invalid.join(', ')}. Max pages and max depth take a whole number of 0 or more, the budget a number of 0 or more. Check the flags, the WIKI_LOOP_* variables and auto_research in ${slug}/wiki.config.md`);
@@ -414,7 +422,7 @@ async function main() {
   }
 }
 
-// scripts/research-tick.js and the tests load this file for readWikiConfig.
+// scripts/research-tick.js and the tests load this file for what it exports.
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
 
-module.exports = { readWikiConfig };
+module.exports = { readWikiConfig, configuredPageLimit, isWholeLimit };
