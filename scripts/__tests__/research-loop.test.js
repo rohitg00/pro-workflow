@@ -18,14 +18,14 @@ function storeSource(stateFile) {
     module.exports.createStore = () => {
       const state = JSON.parse(fs.readFileSync(file, 'utf8'));
       const save = () => fs.writeFileSync(file, JSON.stringify(state));
-      const pending = () => state.seeds.filter(seed => seed.status === 'pending');
+      const pending = slug => state.seeds.filter(seed => seed.wiki_slug === slug && seed.status === 'pending');
       return {
-        db: { prepare: () => ({ get: () => ({ n: pending().length }) }) },
-        listWikis: () => [state.wiki],
-        getWiki: () => state.wiki,
+        db: { prepare: () => ({ get: slug => ({ n: pending(slug).length }) }) },
+        listWikis: () => state.wikis,
+        getWiki: slug => state.wikis.find(wiki => wiki.slug === slug),
         listWikiPages: () => [],
-        claimPendingSeed() {
-          const seed = pending().sort((a, b) => a.depth - b.depth || a.id - b.id)[0];
+        claimPendingSeed(slug) {
+          const seed = pending(slug).sort((a, b) => a.depth - b.depth || a.id - b.id)[0];
           if (!seed) return undefined;
           seed.status = 'active';
           state.claims++;
@@ -43,7 +43,7 @@ function storeSource(stateFile) {
           return row;
         },
         upsertWikiPage(page) {
-          state.pages.push(page.rel_path);
+          state.pages.push({ wiki: page.wiki_slug, path: page.rel_path });
           save();
           return { id: state.pages.length, ...page };
         },
@@ -63,19 +63,22 @@ const fetcherSource = (usd, docs) =>
 const FETCHERS = {
   costly: fetcherSource(1, '[]'),
   cheap: fetcherSource(0.01, '[]'),
+  dust: fetcherSource(1e-10, '[]'),
   talker: fetcherSource(0, CLAIM),
   priced: fetcherSource(0.1, CLAIM),
 };
 
-function fixture(t, configLines) {
+const frontmatter = (slug, lines) => ['---', `slug: ${slug}`, ...lines, '---', ''].join('\n');
+
+// One wiki named `fixture` with one pending seed. `others` adds wikis after it, each with one pending seed.
+function fixture(t, configLines, others = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pro-workflow-loop-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const loopDir = path.join(root, 'skills', 'wiki-research-loop', 'scripts');
   const home = path.join(root, 'home');
-  const wiki = path.join(root, 'wiki');
   const fetchers = path.join(home, '.pro-workflow', 'fetchers');
   const dist = path.join(root, 'dist', 'db');
-  for (const dir of [loopDir, fetchers, dist, wiki, path.join(root, 'scripts')]) fs.mkdirSync(dir, { recursive: true });
+  for (const dir of [loopDir, fetchers, dist, path.join(root, 'scripts')]) fs.mkdirSync(dir, { recursive: true });
 
   const loop = path.join(loopDir, 'research-loop.js');
   const tick = path.join(root, 'scripts', 'research-tick.js');
@@ -83,15 +86,23 @@ function fixture(t, configLines) {
   fs.copyFileSync(tickSource, tick);
   for (const [name, source] of Object.entries(FETCHERS)) fs.writeFileSync(path.join(fetchers, `${name}.js`), source);
 
+  const configs = { fixture: configLines, ...others };
+  const wikis = Object.keys(configs).map(slug => ({ slug, root_path: path.join(root, 'wikis', slug) }));
+  for (const wiki of wikis) {
+    fs.mkdirSync(wiki.root_path, { recursive: true });
+    fs.writeFileSync(path.join(wiki.root_path, 'wiki.config.md'), frontmatter(wiki.slug, configs[wiki.slug]));
+  }
   const stateFile = path.join(root, 'state.json');
   fs.writeFileSync(stateFile, JSON.stringify({
-    wiki: { slug: 'fixture', root_path: wiki },
-    seeds: [{ id: 1, query: 'agent memory', depth: 0, parent_id: null, status: 'pending' }],
+    wikis,
+    seeds: wikis.map((wiki, index) => ({
+      id: index + 1, wiki_slug: wiki.slug, query: index ? `topic ${index + 1}` : 'agent memory',
+      depth: 0, parent_id: null, status: 'pending',
+    })),
     pages: [],
     claims: 0,
   }));
   fs.writeFileSync(path.join(dist, 'store.js'), storeSource(stateFile));
-  fs.writeFileSync(path.join(wiki, 'wiki.config.md'), ['---', 'slug: fixture', ...configLines, '---', ''].join('\n'));
 
   const baseEnv = {
     HOME: home, USERPROFILE: home,
@@ -109,20 +120,25 @@ function fixture(t, configLines) {
   }
   const researchArgs = args => ['run', 'fixture', ...args];
   return {
-    wiki, loop,
+    loop,
     stopFile: path.join(home, '.pro-workflow', 'STOP'),
     research: (args = [], env) => run(loop, researchArgs(args), env),
     failingResearch: (args = [], env) => spawn(loop, researchArgs(args), env),
     tick: () => run(tick),
     tickLog: () => fs.readFileSync(path.join(home, '.pro-workflow', 'tick.log'), 'utf8'),
+    runLog: () => {
+      const logs = path.join(wikis[0].root_path, 'logs');
+      return fs.readFileSync(path.join(logs, fs.readdirSync(logs)[0]), 'utf8');
+    },
     state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')),
   };
 }
 
 const autoResearch = (...lines) => ['auto_research:', ...lines.map(line => `  ${line}`)];
 const onePage = ['--max-pages', '1'];
+const firstPage = { wiki: 'fixture', path: path.join('wiki', 'questions', 'agent-memory.md') };
 
-test('a fetcher over the budget ends the run and returns its seed to the queue', t => {
+test('a seed over the budget ends the run and goes back to the queue', t => {
   const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'));
   const stats = files.research();
   assert.equal(stats.halted, 'budget');
@@ -131,8 +147,7 @@ test('a fetcher over the budget ends the run and returns its seed to the queue',
   const state = files.state();
   assert.equal(state.claims, 1);
   assert.equal(state.seeds[0].status, 'pending');
-  const [log] = fs.readdirSync(path.join(files.wiki, 'logs'));
-  assert.match(fs.readFileSync(path.join(files.wiki, 'logs', log), 'utf8'), /seed-1 fetcher=costly over budget/);
+  assert.match(files.runLog(), /seed-1 over budget: needs 1, spent 0 of 0\.1, run halted/);
 });
 
 test('a run that goes over the budget after its first page keeps that page', t => {
@@ -146,11 +161,20 @@ test('a run that goes over the budget after its first page keeps that page', t =
   assert.deepEqual(state.seeds.map(seed => seed.status), ['done', 'pending', 'pending']);
 });
 
-test('a fetch that lands exactly on the budget still runs', t => {
+test('a seed that lands exactly on the budget still runs', t => {
   const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.30', 'max_depth: 1', 'fetchers: [priced]'));
   const stats = files.research();
   assert.equal(stats.pages, 3);
   assert.equal(stats.halted, 'queue-empty');
+});
+
+test('no fetcher of a seed is paid for when the seed as a whole does not fit the budget', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.50', 'fetchers: [priced, costly]'));
+  const stats = files.research();
+  assert.equal(stats.halted, 'budget');
+  assert.equal(stats.cost_usd, 0);
+  assert.equal(files.state().seeds[0].status, 'pending');
+  assert.doesNotMatch(files.runLog(), /hits=/);
 });
 
 test('a comment after a config value does not change the value', t => {
@@ -197,7 +221,7 @@ test('the cron tick runs one page of an enabled wiki', t => {
   const result = files.tick();
   assert.equal(result.ran, 'fixture');
   assert.equal(result.exit, 0);
-  assert.deepEqual(files.state().pages, [path.join('wiki', 'questions', 'agent-memory.md')]);
+  assert.deepEqual(files.state().pages, [firstPage]);
 });
 
 test('the cron tick skips a wiki that is not enabled, is paused or has no pending seed', async t => {
@@ -220,10 +244,30 @@ test('the cron tick skips a wiki that is not enabled, is paused or has no pendin
   });
 });
 
-test('the cron tick logs why a run stopped early', t => {
-  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'));
-  assert.equal(files.tick().exit, 0);
-  assert.match(files.tickLog(), /tick: fixture exit=0 halted=budget/);
+test('the cron tick goes on to the next wiki when a run fails or the wiki refuses it', async t => {
+  const healthy = { second: autoResearch('enabled: true', 'fetchers: [talker]') };
+  const secondPage = { wiki: 'second', path: path.join('wiki', 'questions', 'topic-2.md') };
+  for (const [name, firstWiki, logLine] of [
+    ['a limit that is not a number', autoResearch('enabled: true', 'budget_usd: $0.50', 'fetchers: [talker]'), /tick: fixture exit=1/],
+    ['a seed that never fits the budget', autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'), /tick: fixture exit=0 halted=budget/],
+    ['a private wiki with a web fetcher', ['private: true', ...autoResearch('enabled: true', 'fetchers: [talker]')], /tick: fixture exit=0 halted=private/],
+  ]) {
+    await t.test(name, t => {
+      const files = fixture(t, firstWiki, healthy);
+      const result = files.tick();
+      assert.equal(result.ran, 'second');
+      assert.equal(result.exit, 0);
+      assert.match(files.tickLog(), logLine);
+      const state = files.state();
+      assert.deepEqual(state.pages, [secondPage]);
+      assert.equal(state.seeds[0].status, 'pending');
+    });
+  }
+  await t.test('a wiki that wrote its page ends the tick', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [talker]'), healthy);
+    assert.equal(files.tick().ran, 'fixture');
+    assert.deepEqual(files.state().pages, [firstPage]);
+  });
 });
 
 test('the cron tick reports a loop script that it cannot load, after it checked the STOP file', t => {
@@ -252,24 +296,33 @@ test('a zero limit in wiki.config.md is used, not replaced by the default', asyn
     assert.deepEqual(files.state().seeds.slice(1).map(seed => [seed.query, seed.depth]),
       [['Alpha in agent memory', 1], ['Planner in agent memory', 1]]);
   });
-  await t.test('budget_usd: 0 stops at the first fetcher that reports a cost', t => {
-    const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0', 'fetchers: [cheap]'));
-    assert.equal(files.research().halted, 'budget');
-  });
+  for (const fetcher of ['cheap', 'dust']) {
+    await t.test(`budget_usd: 0 stops before a seed whose fetcher reports a cost (${fetcher})`, t => {
+      const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0', `fetchers: [${fetcher}]`));
+      assert.equal(files.research().halted, 'budget');
+    });
+  }
   await t.test('budget_usd: 0 still runs a fetcher that reports no cost', t => {
     const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0', 'fetchers: [talker]'));
     assert.equal(files.research(onePage).pages, 1);
   });
 });
 
-test('a limit that is not a number stops the run before it claims a seed', async t => {
-  for (const [name, config, args, message] of [
-    ['budget_usd: $0.50', autoResearch('enabled: true', 'budget_usd: $0.50', 'fetchers: [costly]'), [], /not a number: budget/],
-    ['--max-depth deep', autoResearch('enabled: true', 'fetchers: [talker]'), ['--max-depth', 'deep'], /not a number: max depth/],
-    ['--max-pages with no value', autoResearch('enabled: true', 'fetchers: [talker]'), ['--max-pages'], /not a number: max pages/],
+test('a limit that is not a whole value of 0 or more stops the run before it claims a seed', async t => {
+  const config = (...lines) => autoResearch('enabled: true', ...lines, 'fetchers: [talker]');
+  for (const [name, lines, args, message] of [
+    ['budget_usd: $0.50', config('budget_usd: $0.50'), [], /not a valid limit: budget\./],
+    ['budget_usd: 0.5oops', config('budget_usd: 0.5oops'), [], /not a valid limit: budget\./],
+    ['--budget-usd -1', config(), ['--budget-usd', '-1'], /not a valid limit: budget\./],
+    ['--max-depth deep', config(), ['--max-depth', 'deep'], /not a valid limit: max depth\./],
+    ['--max-depth -1', config(), ['--max-depth', '-1'], /not a valid limit: max depth\./],
+    ['--max-pages 2oops', config(), ['--max-pages', '2oops'], /not a valid limit: max pages\./],
+    ['--max-pages with no value', config(), ['--max-pages'], /not a valid limit: max pages\./],
+    ['max_pages_per_run: 2.5', config('max_pages_per_run: 2.5'), [], /not a valid limit: max pages\./],
+    ['two at once', config('max_depth: deep'), ['--max-pages', 'many'], /not a valid limit: max pages, max depth\./],
   ]) {
     await t.test(name, t => {
-      const files = fixture(t, config);
+      const files = fixture(t, lines);
       const result = files.failingResearch(args);
       assert.equal(result.status, 1);
       assert.match(result.stderr, message);

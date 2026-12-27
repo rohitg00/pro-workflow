@@ -107,6 +107,13 @@ function firstSet(...values) {
   return values.find(value => value !== undefined && value !== null && value !== '' && value !== false);
 }
 
+// A number only when the whole value is one. parseInt and parseFloat would read `2oops` as 2.
+function toNumber(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string' || value.trim() === '') return NaN;
+  return Number(value);
+}
+
 function tokenize(text) {
   return new Set((text.toLowerCase().match(/[a-z0-9_]{4,}/g) || []));
 }
@@ -199,14 +206,18 @@ async function runOne(slug, args) {
       return { halted: 'private' };
     }
 
-    const maxPages = parseInt(firstSet(args['max-pages'], process.env.WIKI_LOOP_MAX_PAGES, auto.max_pages_per_run, 5), 10);
-    const maxDepth = parseInt(firstSet(args['max-depth'], process.env.WIKI_LOOP_MAX_DEPTH, auto.max_depth, 3), 10);
-    const budget = parseFloat(firstSet(args['budget-usd'], process.env.WIKI_LOOP_BUDGET_USD, auto.budget_usd, 0.50));
-    // NaN compares false with everything, so a mistyped limit would switch that limit off. Stop instead.
-    const limits = { 'max pages': maxPages, 'max depth': maxDepth, 'budget': budget };
-    const invalid = Object.keys(limits).filter(name => !Number.isFinite(limits[name]));
+    const maxPages = toNumber(firstSet(args['max-pages'], process.env.WIKI_LOOP_MAX_PAGES, auto.max_pages_per_run, 5));
+    const maxDepth = toNumber(firstSet(args['max-depth'], process.env.WIKI_LOOP_MAX_DEPTH, auto.max_depth, 3));
+    const budget = toNumber(firstSet(args['budget-usd'], process.env.WIKI_LOOP_BUDGET_USD, auto.budget_usd, 0.50));
+    // NaN compares false with everything, so a mistyped limit would switch that limit off,
+    // and a negative depth would close every seed unread. Stop instead.
+    const wholeNumber = value => Number.isInteger(value) && value >= 0;
+    const invalid = [];
+    if (!wholeNumber(maxPages)) invalid.push('max pages');
+    if (!wholeNumber(maxDepth)) invalid.push('max depth');
+    if (!Number.isFinite(budget) || budget < 0) invalid.push('budget');
     if (invalid.length) {
-      die(`not a number: ${invalid.join(', ')}. Check the flags, the WIKI_LOOP_* variables and auto_research in ${slug}/wiki.config.md`);
+      die(`not a valid limit: ${invalid.join(', ')}. Max pages and max depth take a whole number of 0 or more, the budget a number of 0 or more. Check the flags, the WIKI_LOOP_* variables and auto_research in ${slug}/wiki.config.md`);
     }
 
     const fetchers = loadFetchers(fetcherNames);
@@ -229,29 +240,39 @@ async function runOne(slug, args) {
       let finalStatus = 'done';
       let shouldBreak = false;
       try {
-        const docs = [];
+        // Price the whole seed before any fetch, so a run never pays for a fetch whose page it cannot finish.
+        const planned = [];
         for (const [name, fetcher] of Object.entries(fetchers)) {
           try {
             if (!fetcher.match(seed.query)) continue;
             const cost = fetcher.estimateCost ? fetcher.estimateCost(seed.query) : { usd: 0 };
-            // The margin keeps a fetch that lands exactly on the budget: 0.1 + 0.1 + 0.1 is just over 0.3 in floating point.
-            if (stats.cost_usd + (cost.usd || 0) > budget + 1e-9) {
-              stats.halted = 'budget';
-              finalStatus = 'pending';
-              shouldBreak = true;
-              stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} over budget, run halted`);
-              break;
-            }
+            planned.push({ name, fetcher, usd: cost.usd || 0 });
+          } catch (e) {
+            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
+          }
+        }
+        const seedCost = planned.reduce((sum, plan) => sum + plan.usd, 0);
+        // The relative margin keeps a seed that lands exactly on the budget (0.1 + 0.1 + 0.1 is just over 0.3
+        // in floating point) and leaves a budget of 0 strict.
+        if (stats.cost_usd + seedCost > budget * (1 + 1e-9)) {
+          stats.halted = 'budget';
+          finalStatus = 'pending';
+          stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} over budget: needs ${seedCost}, spent ${stats.cost_usd} of ${budget}, run halted`);
+          // Leave the loop. The `finally` below returns the seed to the queue first.
+          break;
+        }
+
+        const docs = [];
+        for (const { name, fetcher, usd } of planned) {
+          try {
             const hits = await fetcher.fetch(seed.query, { limit: 3 });
             docs.push(...hits);
-            stats.cost_usd += cost.usd || 0;
+            stats.cost_usd += usd;
             stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} hits=${hits.length}`);
           } catch (e) {
             stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
           }
         }
-        // Over budget: leave the loop. The `finally` below returns the seed to the queue first.
-        if (shouldBreak) break;
 
         const compiled = compilePage(seed, docs, prevPages);
         if (!compiled) {

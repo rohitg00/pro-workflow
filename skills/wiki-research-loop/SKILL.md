@@ -27,7 +27,7 @@ seed-queue (pending) -> next-seed
 ## Halt conditions (any one trips)
 
 - `max_pages_per_run` written
-- The next fetch would take the run past `budget_usd`
+- The fetchers of the next seed would take the run past `budget_usd`
 - No pending seed is left. A seed deeper than `max_depth` is closed without a fetch, and follow-ups past `max_depth` are not queued.
 - 3 consecutive pages in one run each add < 5 % new words (convergence)
 - File `~/.pro-workflow/STOP` exists (operator kill-switch)
@@ -74,13 +74,13 @@ Standalone CLI runs load custom fetchers from `~/.pro-workflow/fetchers/<name>.j
 
 ## Budget enforcement
 
-Before each fetch the loop checks whether the run total plus that fetcher's `estimateCost` would pass `budget_usd`. If it would, the fetcher is not called, the run ends with `halted: budget`, and the seed goes back to `pending`. The three built-in fetchers report a cost of 0, so the budget only matters for a custom fetcher that reports a cost.
+Before it fetches for a seed, the loop adds up the `estimateCost` of every fetcher that matches the seed. If the run total plus that sum would pass `budget_usd`, no fetcher is called for the seed, the run ends with `halted: budget`, and the seed goes back to `pending`. So a run never pays for a fetch whose page it cannot finish. The three built-in fetchers report a cost of 0, so the budget only matters for a custom fetcher that reports a cost.
 
-The next run claims that seed first, and what was already fetched for it is not kept. If the fetchers of one seed cost more than `budget_usd`, no run gets past that seed until the budget is raised.
+The next run claims that seed first. If the fetchers of one seed cost more than `budget_usd`, no run gets past that seed until the budget is raised.
 
 The loop reads only `usd` from `estimateCost` and ignores `tokens`.
 
-Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`. A limit of 0 in `wiki.config.md` is used as written unless a flag or an env value replaces it: `max_pages_per_run: 0` writes no page and the cron tick skips that wiki, `max_depth: 0` queues no follow-up seed, and `budget_usd: 0` stops at the first fetcher that reports a cost. A limit that is not a number ends the run with an error before any fetch.
+Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`. A limit of 0 in `wiki.config.md` is used as written unless a flag or an env value replaces it: `max_pages_per_run: 0` writes no page and the cron tick skips that wiki, `max_depth: 0` queues no follow-up seed, and `budget_usd: 0` stops before the first seed whose fetchers report a cost. Max pages and max depth take a whole number of 0 or more, and the budget a number of 0 or more. Any other value, such as `2oops` or `-1`, ends the run with an error before any fetch.
 
 ## Seed queue
 
@@ -117,7 +117,7 @@ If `wiki.config.md` has `private: true`, a run that selects any fetcher not name
 
 ## Cron tick
 
-`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
+`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. When that run fails, or stops with `halted: budget` or `halted: private`, the tick goes on to the next such wiki. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
 
 ## Output
 

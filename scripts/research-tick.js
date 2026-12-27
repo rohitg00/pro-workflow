@@ -32,24 +32,33 @@ function tick() {
     return { skipped: 'loop-script', error: reason };
   }
   const store = getStore();
-  let target = null;
+  const targets = [];
   try {
-    const wikis = store.listWikis();
-    for (const w of wikis) {
+    for (const w of store.listWikis()) {
       const cfg = readWikiConfig(w.root_path);
       const auto = cfg.auto_research || {};
       // A page limit of 0 pauses a wiki. The tick passes --max-pages 1, which would override that limit.
       if (auto.enabled !== true || auto.max_pages_per_run === 0) continue;
       const pending = store.db.prepare(`SELECT COUNT(*) AS n FROM wiki_seeds WHERE wiki_slug = ? AND status = 'pending'`).get(w.slug);
-      if (!pending || !pending.n) continue;
-      target = w; break;
+      if (pending && pending.n) targets.push(w);
     }
   } finally { store.close(); }
 
-  if (!target) { appendLog('skip: no opted-in wiki with pending seeds'); return { skipped: 'no-target' }; }
+  if (!targets.length) { appendLog('skip: no opted-in wiki with pending seeds'); return { skipped: 'no-target' }; }
 
-  appendLog(`tick: running ${target.slug}`);
-  const r = spawnSync('node', [LOOP_SCRIPT, 'run', target.slug, '--max-pages', '1'], {
+  // A wiki whose run fails, or whose own settings refuse the run, leaves its queue as it was.
+  // The tick then goes on to the next wiki, so one such wiki does not hold up the ones behind it.
+  let last;
+  for (const target of targets) {
+    last = runOnePage(target.slug);
+    if (!last.refused) break;
+  }
+  return { ran: last.slug, exit: last.exit, error: last.error, signal: last.signal };
+}
+
+function runOnePage(slug) {
+  appendLog(`tick: running ${slug}`);
+  const r = spawnSync('node', [LOOP_SCRIPT, 'run', slug, '--max-pages', '1'], {
     encoding: 'utf8',
     timeout: 10 * 60 * 1000,
     killSignal: 'SIGKILL',
@@ -59,9 +68,10 @@ function tick() {
   // Say why a run stopped early, for example `halted=budget`: the exit code is 0 for that too.
   let halted = null;
   try { halted = JSON.parse(r.stdout).halted; } catch { /* the loop printed no stats */ }
-  appendLog(`tick: ${target.slug} exit=${r.status}${halted ? ` halted=${halted}` : ''}`);
+  appendLog(`tick: ${slug} exit=${r.status}${halted ? ` halted=${halted}` : ''}`);
   if (r.stderr) appendLog(`stderr: ${r.stderr.slice(0, 500)}`);
-  return { ran: target.slug, exit: r.status, error: r.error?.message, signal: r.signal };
+  const refused = r.status !== 0 || halted === 'budget' || halted === 'private';
+  return { slug, exit: r.status, error: r.error?.message, signal: r.signal, refused };
 }
 
 const result = tick();
