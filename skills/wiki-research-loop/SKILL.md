@@ -14,6 +14,7 @@ The loop does not open result pages and has no model step. It builds each page f
 
 ```
 seed-queue (pending) -> next-seed
+  -> add up the estimateCost of the fetchers that match; past budget_usd -> seed back to pending, halt
   -> fetch up to 3 results per fetcher (web | arxiv | github)
   -> extract claims: the first 8 sentences of each result, keeping those of 40 to 400 characters
   -> drop repeated claims within the page
@@ -74,13 +75,13 @@ Standalone CLI runs load custom fetchers from `~/.pro-workflow/fetchers/<name>.j
 
 ## Budget enforcement
 
-Before it fetches for a seed, the loop adds up the `estimateCost` of every fetcher that matches the seed. If the run total plus that sum would pass `budget_usd`, no fetcher is called for the seed, the run ends with `halted: budget`, and the seed goes back to `pending`. So a run never pays for a fetch whose page it cannot finish. The three built-in fetchers report a cost of 0, so the budget only matters for a custom fetcher that reports a cost.
+Before it fetches for a seed, the loop adds up the `estimateCost` of every fetcher that matches the seed. If the run total plus that sum would pass `budget_usd`, no fetcher is called for the seed, the run ends with `halted: budget`, and the seed goes back to `pending`. So a run never pays for some of a seed's fetchers and then halts on the budget. The three built-in fetchers report a cost of 0, so the budget only matters for a custom fetcher that reports a cost.
 
 The next run claims that seed first. If the fetchers of one seed cost more than `budget_usd`, no run gets past that seed until the budget is raised.
 
-The loop reads only `usd` from `estimateCost` and ignores `tokens`.
+The loop reads only `usd` from `estimateCost` and ignores `tokens`. A fetcher with no `estimateCost`, or an estimate with no `usd`, counts as free. A `usd` that is not a number of 0 or more, such as `"0.5"` or `-1`, leaves that fetcher out of the seed, with an `ERROR` line in the run log.
 
-Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`. A limit of 0 in `wiki.config.md` is used as written unless a flag or an env value replaces it: `max_pages_per_run: 0` writes no page and the cron tick skips that wiki, `max_depth: 0` queues no follow-up seed, and `budget_usd: 0` stops before the first seed whose fetchers report a cost. Max pages and max depth take a whole number of 0 or more, and the budget a number of 0 or more. Any other value, such as `2oops` or `-1`, ends the run with an error before any fetch.
+Per-run overrides via env: `WIKI_LOOP_BUDGET_USD`, `WIKI_LOOP_MAX_PAGES`, `WIKI_LOOP_MAX_DEPTH`. An env value sits between a CLI flag and `wiki.config.md`. A limit of 0 in `wiki.config.md` is used as written unless a flag or an env value replaces it: `max_pages_per_run: 0` writes no page and the cron tick skips that wiki, `max_depth: 0` queues no follow-up seed, and `budget_usd: 0` stops before the first seed whose fetchers report a cost. Max pages and max depth take a whole number of 0 or more, and the budget a number of 0 or more. Any other value, such as `2oops` or `-1`, ends the run with an error before any fetch. An empty value, and `false` in `wiki.config.md`, count as not given: the next source or the default is used.
 
 ## Seed queue
 
@@ -117,7 +118,7 @@ If `wiki.config.md` has `private: true`, a run that selects any fetcher not name
 
 ## Cron tick
 
-`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. When that run fails, or stops with `halted: budget` or `halted: private`, the tick goes on to the next such wiki. The tick reads a wiki's `wiki.config.md` just before that wiki's run. It leaves out a wiki whose config it cannot read, or whose `max_pages_per_run` is not a whole number of 0 or more, and names that wiki in the tick log. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
+`scripts/research-tick.js`, in the plugin root, is launchable from any cron-style runner. It takes the first wiki that has `auto_research.enabled: true` and a pending seed, most recently registered wiki first, and runs `research-loop.js run <slug> --max-pages 1` with a 10 minute limit. The tick goes on to the next such wiki only when that run ended on its own and took no seed out of the queue: it failed before it claimed a seed, or it stopped with `halted: budget` or `halted: private`. Any other run ends the tick, so one tick fetches for one wiki at most. That includes a run that fails after it took a seed, and a run that the tick kills at the limit, which can leave its seed `active`. The tick reads a wiki's `wiki.config.md` just before that wiki's run. It leaves out a wiki whose config it cannot read, or whose `max_pages_per_run` is not a whole number of 0 or more, and names that wiki in the tick log. It skips the run when the kill-switch file exists and appends one line per step to `~/.pro-workflow/tick.log`. The line for a finished run names an early stop, for example `halted=budget`. No hook starts it.
 
 ## Output
 
@@ -136,6 +137,8 @@ Run log lines:
 [2026-05-08T10:42:03.010Z] seed-3 fetcher=web hits=3
 [2026-05-08T10:42:03.020Z] seed-3 compiled wiki/questions/memory-consolidation-in-agents.md novelty=0.57
 ```
+
+A seed that does not fit the budget gets one line and no `fetcher=` line: `[2026-05-08T10:42:04.000Z] seed-4 over budget: needs 0.2, spent 0.4 of 0.5, run halted`.
 
 ## Integration with `wiki-query`
 

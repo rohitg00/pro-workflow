@@ -19,8 +19,10 @@ function storeSource(stateFile) {
       const state = JSON.parse(fs.readFileSync(file, 'utf8'));
       const save = () => fs.writeFileSync(file, JSON.stringify(state));
       const pending = slug => state.seeds.filter(seed => seed.wiki_slug === slug && seed.status === 'pending');
+      const taken = slug => state.seeds.filter(seed => seed.wiki_slug === slug && seed.status !== 'pending');
       return {
-        db: { prepare: () => ({ get: slug => ({ n: pending(slug).length }) }) },
+        // The tick counts a wiki's pending seeds, and the seeds that are out of its queue.
+        db: { prepare: sql => ({ get: slug => ({ n: (sql.includes("!= 'pending'") ? taken : pending)(slug).length }) }) },
         listWikis: () => state.wikis,
         getWiki: slug => state.wikis.find(wiki => wiki.slug === slug),
         listWikiPages: () => [],
@@ -66,6 +68,13 @@ const FETCHERS = {
   dust: fetcherSource(1e-10, '[]'),
   talker: fetcherSource(0, CLAIM),
   priced: fetcherSource(0.1, CLAIM),
+  // Estimates that are not a number of 0 or more, and one with no `usd` at all.
+  stringy: fetcherSource('"0.5"', CLAIM),
+  negative: fetcherSource(-1, CLAIM),
+  nan: fetcherSource('NaN', CLAIM),
+  unpriced: fetcherSource('undefined', CLAIM),
+  picky: `module.exports = { match: () => false, estimateCost: () => ({ usd: 1 }), fetch: async () => { throw new Error('picky was called'); } };`,
+  sleepy: `module.exports = { match: () => true, fetch: () => new Promise(resolve => setTimeout(() => resolve([]), 30000)) };`,
 };
 
 const frontmatter = (slug, lines) => ['---', `slug: ${slug}`, ...lines, '---', ''].join('\n');
@@ -121,7 +130,8 @@ function fixture(t, configLines, others = {}) {
   const researchArgs = args => ['run', 'fixture', ...args];
   return {
     loop,
-    configPath: slug => path.join(root, 'wikis', slug, 'wiki.config.md'),
+    tickScript: tick,
+    wikiFile: (slug, name) => path.join(root, 'wikis', slug, name),
     stopFile: path.join(home, '.pro-workflow', 'STOP'),
     research: (args = [], env) => run(loop, researchArgs(args), env),
     failingResearch: (args = [], env) => spawn(loop, researchArgs(args), env),
@@ -179,6 +189,51 @@ test('no fetcher of a seed is paid for when the seed as a whole does not fit the
   assert.equal(stats.cost_usd, 0);
   assert.equal(files.state().seeds[0].status, 'pending');
   assert.doesNotMatch(files.runLog(), /hits=/);
+});
+
+test('the over-budget line of the run log rounds a float sum', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.35', 'max_depth: 2', 'fetchers: [priced]'));
+  const stats = files.research();
+  assert.equal(stats.halted, 'budget');
+  assert.equal(stats.pages, 3);
+  assert.match(files.runLog(), /seed-4 over budget: needs 0\.1, spent 0\.3 of 0\.35, run halted/);
+});
+
+test('a fetcher that does not match the seed is not priced and not called', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.50', 'max_depth: 0', 'fetchers: [picky, talker]'));
+  const stats = files.research();
+  assert.equal(stats.pages, 1);
+  assert.equal(stats.cost_usd, 0);
+  assert.doesNotMatch(files.runLog(), /picky/);
+});
+
+test('a fetcher whose estimate is not a number of 0 or more is left out of the seed', async t => {
+  for (const [fetcher, shown] of [['stringy', "'0\\.5'"], ['negative', '-1'], ['nan', 'NaN']]) {
+    await t.test(fetcher, t => {
+      const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.50', 'max_depth: 0', `fetchers: [${fetcher}, talker]`));
+      const stats = files.research();
+      assert.equal(stats.pages, 1);
+      assert.equal(stats.cost_usd, 0);
+      const log = files.runLog();
+      assert.match(log, new RegExp(`seed-1 fetcher=${fetcher} ERROR estimateCost gave usd ${shown}, which is not a number of 0 or more`));
+      assert.doesNotMatch(log, new RegExp(`fetcher=${fetcher} hits=`));
+      assert.match(log, /fetcher=talker hits=1/);
+    });
+  }
+  await t.test('two such fetchers do not get past the budget together', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.50', 'fetchers: [stringy, nan]'));
+    const stats = files.research();
+    assert.equal(stats.pages, 0);
+    assert.equal(stats.cost_usd, 0);
+    assert.doesNotMatch(files.runLog(), /hits=/);
+  });
+  await t.test('an estimate with no usd counts as free', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0', 'max_depth: 0', 'fetchers: [unpriced]'));
+    const stats = files.research();
+    assert.equal(stats.pages, 1);
+    assert.equal(stats.cost_usd, 0);
+    assert.match(files.runLog(), /fetcher=unpriced hits=1/);
+  });
 });
 
 test('a comment after a config value does not change the value', t => {
@@ -297,8 +352,8 @@ test('the cron tick keeps out only the wiki whose config it cannot read', async 
   const config = healthy.second;
   // A directory in place of the file: a read of it fails for every user, root included.
   const breakConfig = (files, slug) => {
-    fs.rmSync(files.configPath(slug));
-    fs.mkdirSync(files.configPath(slug));
+    fs.rmSync(files.wikiFile(slug, 'wiki.config.md'));
+    fs.mkdirSync(files.wikiFile(slug, 'wiki.config.md'));
   };
   await t.test('the first wiki', t => {
     const files = fixture(t, config, healthy);
@@ -321,6 +376,33 @@ test('the cron tick keeps out only the wiki whose config it cannot read', async 
     assert.match(files.tickLog(), /skip: fixture: cannot read wiki\.config\.md: \S/);
     assert.equal(files.state().claims, 0);
   });
+});
+
+test('the cron tick ends with a run that took a seed, even when that run failed', t => {
+  const files = fixture(t, healthy.second, healthy);
+  // A file where the loop makes its `derived` folder: the run writes its page, closes the seed, then fails.
+  fs.writeFileSync(files.wikiFile('fixture', 'derived'), '');
+  const result = files.tick();
+  assert.equal(result.ran, 'fixture');
+  assert.equal(result.exit, 1);
+  assert.match(files.tickLog(), /tick: fixture took a seed before its run stopped, so no other wiki runs in this tick/);
+  const state = files.state();
+  assert.deepEqual(state.pages, [firstPage]);
+  assert.deepEqual(state.seeds.slice(0, 2).map(seed => seed.status), ['done', 'pending']);
+});
+
+test('the cron tick ends with a run that it had to kill at the time limit', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'fetchers: [sleepy]'), healthy);
+  const source = fs.readFileSync(files.tickScript, 'utf8');
+  const limit = 'const RUN_LIMIT_MS = 10 * 60 * 1000;';
+  assert.ok(source.includes(limit), 'the time limit of the tick is not where this test changes it');
+  fs.writeFileSync(files.tickScript, source.replace(limit, 'const RUN_LIMIT_MS = 1500;'));
+  const result = files.tick();
+  assert.equal(result.ran, 'fixture');
+  assert.equal(result.signal, 'SIGKILL');
+  const state = files.state();
+  assert.deepEqual(state.pages, []);
+  assert.equal(state.seeds[1].status, 'pending');
 });
 
 test('the cron tick reports a loop script that it cannot load, after it checked the STOP file', t => {

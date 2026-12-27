@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const { inspect } = require('util');
 
 const PRO_WORKFLOW_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SKILL_ROOT = path.resolve(__dirname, '..');
@@ -122,6 +123,19 @@ const isWholeLimit = value => Number.isInteger(value) && value >= 0;
 function configuredPageLimit(auto) {
   return toNumber(firstSet(auto.max_pages_per_run, 5));
 }
+
+// What a fetcher expects a fetch for this query to cost. A fetcher with no estimate, or an estimate with no `usd`,
+// counts as free. Any other value that is not a number of 0 or more would get past the budget check: a string
+// joins the sum as text, and a negative number makes room. So that value throws, and the caller leaves the fetcher out.
+function estimatedUsd(fetcher, query) {
+  if (!fetcher.estimateCost) return 0;
+  const usd = fetcher.estimateCost(query).usd ?? 0;
+  if (!Number.isFinite(usd) || usd < 0) throw new Error(`estimateCost gave usd ${inspect(usd)}, which is not a number of 0 or more`);
+  return usd;
+}
+
+// For a log line: a float sum such as 0.30000000000000004 reads as 0.3.
+const roundUsd = value => Number(value.toPrecision(6));
 
 function tokenize(text) {
   return new Set((text.toLowerCase().match(/[a-z0-9_]{4,}/g) || []));
@@ -248,13 +262,13 @@ async function runOne(slug, args) {
       let finalStatus = 'done';
       let shouldBreak = false;
       try {
-        // Price the whole seed before any fetch, so a run never pays for a fetch whose page it cannot finish.
+        // Price the whole seed before any fetch, so a run never pays for some of a seed's fetchers
+        // and then halts on the budget.
         const planned = [];
         for (const [name, fetcher] of Object.entries(fetchers)) {
           try {
             if (!fetcher.match(seed.query)) continue;
-            const cost = fetcher.estimateCost ? fetcher.estimateCost(seed.query) : { usd: 0 };
-            planned.push({ name, fetcher, usd: cost.usd || 0 });
+            planned.push({ name, fetcher, usd: estimatedUsd(fetcher, seed.query) });
           } catch (e) {
             stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
           }
@@ -265,7 +279,7 @@ async function runOne(slug, args) {
         if (stats.cost_usd + seedCost > budget * (1 + 1e-9)) {
           stats.halted = 'budget';
           finalStatus = 'pending';
-          stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} over budget: needs ${seedCost}, spent ${stats.cost_usd} of ${budget}, run halted`);
+          stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} over budget: needs ${roundUsd(seedCost)}, spent ${roundUsd(stats.cost_usd)} of ${budget}, run halted`);
           // Leave the loop. The `finally` below returns the seed to the queue first.
           break;
         }

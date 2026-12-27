@@ -8,6 +8,8 @@ const PRO_WORKFLOW_ROOT = path.resolve(__dirname, '..');
 const STOP_FILE = path.join(os.homedir(), '.pro-workflow', 'STOP');
 const LOOP_SCRIPT = path.join(PRO_WORKFLOW_ROOT, 'skills', 'wiki-research-loop', 'scripts', 'research-loop.js');
 const TICK_LOG = path.join(os.homedir(), '.pro-workflow', 'tick.log');
+// How long one run may take before the tick kills it.
+const RUN_LIMIT_MS = 10 * 60 * 1000;
 
 function getStore() {
   const distPath = path.join(PRO_WORKFLOW_ROOT, 'dist', 'db', 'store.js');
@@ -43,13 +45,19 @@ function tick() {
 
   // A wiki's config is read just before its own run, and only when no wiki before it took the tick.
   // So a config that cannot be read keeps one wiki out, and a change to a config is seen up to the start of that run.
-  // A wiki whose run fails, or whose own settings refuse the run, leaves its queue as it was.
-  // The tick then goes on to the next wiki, so one such wiki does not hold up the ones behind it.
   let last;
   for (const wiki of queued) {
     if (!mayRun(wiki, loop)) continue;
+    const takenBefore = seedsTaken(wiki.slug);
     last = runOnePage(wiki.slug);
+    // The tick goes on to the next wiki only when this one refused its run and took no seed out of its queue,
+    // so that one such wiki does not hold up the ones behind it. A run like that fetched nothing.
+    // Any other run has used the tick: it wrote a page, closed a seed, or had to be killed.
     if (!last.refused) break;
+    if (seedsTaken(wiki.slug) !== takenBefore) {
+      appendLog(`tick: ${wiki.slug} took a seed before its run stopped, so no other wiki runs in this tick`);
+      break;
+    }
   }
   if (!last) { appendLog('skip: no opted-in wiki with pending seeds'); return { skipped: 'no-target' }; }
   return { ran: last.slug, exit: last.exit, error: last.error, signal: last.signal };
@@ -76,11 +84,19 @@ function mayRun(wiki, { readWikiConfig, configuredPageLimit, isWholeLimit }) {
   return true;
 }
 
+// The seeds of a wiki that are out of its queue: done, failed, or left active by a run that did not finish.
+function seedsTaken(slug) {
+  const store = getStore();
+  try {
+    return store.db.prepare(`SELECT COUNT(*) AS n FROM wiki_seeds WHERE wiki_slug = ? AND status != 'pending'`).get(slug).n;
+  } finally { store.close(); }
+}
+
 function runOnePage(slug) {
   appendLog(`tick: running ${slug}`);
   const r = spawnSync('node', [LOOP_SCRIPT, 'run', slug, '--max-pages', '1'], {
     encoding: 'utf8',
-    timeout: 10 * 60 * 1000,
+    timeout: RUN_LIMIT_MS,
     killSignal: 'SIGKILL',
   });
   if (r.error) appendLog(`error: ${r.error.message}`);
@@ -90,7 +106,10 @@ function runOnePage(slug) {
   try { halted = JSON.parse(r.stdout).halted; } catch { /* the loop printed no stats */ }
   appendLog(`tick: ${slug} exit=${r.status}${halted ? ` halted=${halted}` : ''}`);
   if (r.stderr) appendLog(`stderr: ${r.stderr.slice(0, 500)}`);
-  const refused = r.status !== 0 || halted === 'budget' || halted === 'private';
+  // A run refuses when it ends on its own with an error, or with a halt that the wiki's own settings cause.
+  // A run that the tick killed at the time limit, or could not start, is no refusal: it may have been at work.
+  const endedOnItsOwn = !r.error && !r.signal;
+  const refused = endedOnItsOwn && (r.status !== 0 || halted === 'budget' || halted === 'private');
   return { slug, exit: r.status, error: r.error?.message, signal: r.signal, refused };
 }
 
