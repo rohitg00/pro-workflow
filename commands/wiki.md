@@ -19,7 +19,7 @@ Build, query, and maintain long-lived knowledge bases. Each wiki = markdown fold
 | `/wiki related <slug> <rel-path>` | Find adjacent pages by reusing title+summary as query |
 | `/wiki show <slug> <rel-path>` | Print a page from the index |
 | `/wiki seed <slug> "<query>" [--depth 0]` | Enqueue a research seed |
-| `/wiki research <slug> [--max-pages 5] [--budget-usd 0.50] [--fetchers web,arxiv,github]` | Run the auto-research loop |
+| `/wiki research <slug> [--max-pages 5] [--max-depth 3] [--budget-usd 0.50] [--fetchers web,arxiv,github] [--force]` | Run the auto-research loop |
 | `/wiki seeds <slug> [--status pending\|active\|done\|failed]` | List queued seeds |
 | `/wiki cancel <slug>` | Mark all pending/active seeds as failed |
 | `/wiki status` | Cross-wiki seed counts + kill-switch state |

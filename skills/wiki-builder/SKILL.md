@@ -101,7 +101,7 @@ auto_research:
   fetchers: [web, arxiv, github]
 ```
 
-Keep each value alone on its line. The loop's config reader does not strip a `#` comment, so `enabled: false # note` counts as enabled.
+`yes`, `1` and `"true"` do not opt a wiki in. A `#` comment after a value is ignored.
 
 ## Templates
 

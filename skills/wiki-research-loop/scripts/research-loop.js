@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const { inspect } = require('util');
 
 const PRO_WORKFLOW_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SKILL_ROOT = path.resolve(__dirname, '..');
@@ -17,6 +18,22 @@ function getStore() {
 }
 
 function die(msg) { console.error(`[research-loop] ${msg}`); process.exit(1); }
+// What a caught value says: its message when it has one, else the value as text. A fetcher can throw anything.
+// null has no `.message` to read, and an object with no prototype cannot be made into text, so neither
+// may throw here: a handler that throws would skip the steps that come after its log line.
+function messageOf(thrown) {
+  try {
+    return String(thrown?.message ?? thrown);
+  } catch {
+    return 'a value that cannot be shown as text';
+  }
+}
+
+// Puts a claimed seed back in the queue, but only while this run still holds it.
+// A `cancel` in the meantime has closed the seed as failed, and that stands.
+function releaseSeed(store, id) {
+  store.db.prepare(`UPDATE wiki_seeds SET status = 'pending' WHERE id = ? AND status = 'active'`).run(id);
+}
 function log(msg) { console.error(`[research-loop] ${msg}`); }
 
 function parseArgs(argv) {
@@ -24,6 +41,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
+      // `--max-pages=1` is `--max-pages 1`. Without this the flag was stored under the key `max-pages=1`
+      // and the limit was dropped without a word.
+      const equals = a.indexOf('=');
+      if (equals !== -1) { out[a.slice(2, equals)] = a.slice(equals + 1); continue; }
       const key = a.slice(2);
       const next = argv[i + 1];
       if (next && !next.startsWith('--')) { out[key] = next; i++; }
@@ -50,7 +71,7 @@ function loadFetchers(names) {
       try {
         fetchers[name] = require(path.join(dir, f));
       } catch (e) {
-        log(`failed to load fetcher ${name}: ${e.message}`);
+        log(`failed to load fetcher ${name}: ${messageOf(e)}`);
       }
     }
   }
@@ -71,7 +92,7 @@ function readWikiConfig(rootPath) {
     const trimmed = line.trim();
     const kv = trimmed.match(/^([A-Za-z_]+):\s*(.*)$/);
     if (!kv) continue;
-    const k = kv[1], v = kv[2];
+    const k = kv[1], v = stripComment(kv[2]);
     if (indent === 0) {
       if (v === '') { obj[k] = {}; nested = obj[k]; }
       else { obj[k] = parseScalar(v); nested = null; }
@@ -82,13 +103,59 @@ function readWikiConfig(rootPath) {
   return obj;
 }
 
+// As in YAML, a `#` starts a comment at the start of a value or after whitespace.
+// A quoted value ends at its closing quote, so a `#` inside the quotes stays.
+function stripComment(value) {
+  const first = value[0];
+  if (first === '"' || first === "'") {
+    const end = value.indexOf(first, 1);
+    return end === -1 ? value : value.slice(0, end + 1);
+  }
+  return value.replace(/(^|\s+)#.*$/, '');
+}
+
 function parseScalar(v) {
   if (/^\[.*\]$/.test(v)) return v.slice(1, -1).split(',').map(s => s.trim()).filter(Boolean);
-  if (v === 'true') return true;
-  if (v === 'false') return false;
+  if (/^true$/i.test(v)) return true;
+  if (/^false$/i.test(v)) return false;
   if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
   return v;
 }
+
+// The first value that was given. A 0 from a flag, the environment or wiki.config.md counts as given.
+// A `false` does not: it falls through to the next source.
+function firstSet(...values) {
+  return values.find(value => value !== undefined && value !== null && value !== '' && value !== false);
+}
+
+// A number only when the whole value is one. parseInt and parseFloat would read `2oops` as 2.
+function toNumber(value) {
+  if (typeof value === 'number') return value;
+  if (typeof value !== 'string' || value.trim() === '') return NaN;
+  return Number(value);
+}
+
+// Max pages and max depth take a whole number of 0 or more.
+const isWholeLimit = value => Number.isInteger(value) && value >= 0;
+
+// The page limit that a wiki sets for itself, or the default. NaN when the value is not a number.
+// The cron tick reads the limit here too, so that both agree on which wikis are paused.
+function configuredPageLimit(auto) {
+  return toNumber(firstSet(auto.max_pages_per_run, 5));
+}
+
+// What a fetcher expects a fetch for this query to cost. A fetcher with no estimate, or an estimate with no `usd`,
+// counts as free. Any other value that is not a number of 0 or more would get past the budget check: a string
+// joins the sum as text, and a negative number makes room. So that value throws, and the caller leaves the fetcher out.
+function estimatedUsd(fetcher, query) {
+  if (!fetcher.estimateCost) return 0;
+  const usd = fetcher.estimateCost(query).usd ?? 0;
+  if (!Number.isFinite(usd) || usd < 0) throw new Error(`estimateCost gave usd ${inspect(usd)}, which is not a number of 0 or more`);
+  return usd;
+}
+
+// For a log line: a float sum such as 0.30000000000000004 reads as 0.3.
+const roundUsd = value => Number(value.toPrecision(6));
 
 function tokenize(text) {
   return new Set((text.toLowerCase().match(/[a-z0-9_]{4,}/g) || []));
@@ -171,8 +238,11 @@ async function runOne(slug, args) {
     if (!wiki) die(`unknown wiki: ${slug}`);
     const cfg = readWikiConfig(wiki.root_path);
     const auto = cfg.auto_research || {};
-    const enabled = !!(auto.enabled || args.force);
-    if (!enabled) { log(`auto_research.enabled is false in ${slug}/wiki.config.md (use --force to override)`); return { halted: 'disabled' }; }
+    // Only the boolean `true` opts a wiki in. Any other value, such as a mistyped one, leaves it off.
+    // `--force` alone, or with the value true. The text false after the flag does not force a run.
+    const forced = args.force === true || /^true$/i.test(args.force);
+    const enabled = auto.enabled === true || forced;
+    if (!enabled) { log(`auto_research.enabled is not true in ${slug}/wiki.config.md (use --force to override)`); return { halted: 'disabled' }; }
 
     const isPrivate = !!(cfg.private);
     const fetcherNames = (args.fetchers ? String(args.fetchers).split(',') : auto.fetchers) || ['web', 'arxiv', 'github'];
@@ -181,9 +251,18 @@ async function runOne(slug, args) {
       return { halted: 'private' };
     }
 
-    const maxPages = parseInt(args['max-pages'] || process.env.WIKI_LOOP_MAX_PAGES || auto.max_pages_per_run || 5, 10);
-    const maxDepth = parseInt(args['max-depth'] || process.env.WIKI_LOOP_MAX_DEPTH || auto.max_depth || 3, 10);
-    const budget = parseFloat(args['budget-usd'] || process.env.WIKI_LOOP_BUDGET_USD || auto.budget_usd || 0.50);
+    const maxPages = toNumber(firstSet(args['max-pages'], process.env.WIKI_LOOP_MAX_PAGES, configuredPageLimit(auto)));
+    const maxDepth = toNumber(firstSet(args['max-depth'], process.env.WIKI_LOOP_MAX_DEPTH, auto.max_depth, 3));
+    const budget = toNumber(firstSet(args['budget-usd'], process.env.WIKI_LOOP_BUDGET_USD, auto.budget_usd, 0.50));
+    // NaN compares false with everything, so a mistyped limit would switch that limit off,
+    // and a negative depth would close every seed unread. Stop instead.
+    const invalid = [];
+    if (!isWholeLimit(maxPages)) invalid.push('max pages');
+    if (!isWholeLimit(maxDepth)) invalid.push('max depth');
+    if (!Number.isFinite(budget) || budget < 0) invalid.push('budget');
+    if (invalid.length) {
+      die(`not a valid limit: ${invalid.join(', ')}. Max pages and max depth take a whole number of 0 or more, the budget a number of 0 or more. Check the flags, the WIKI_LOOP_* variables and auto_research in ${slug}/wiki.config.md`);
+    }
 
     const fetchers = loadFetchers(fetcherNames);
     if (Object.keys(fetchers).length === 0) die(`no usable fetchers among: ${fetcherNames.join(',')}`);
@@ -205,26 +284,50 @@ async function runOne(slug, args) {
       let finalStatus = 'done';
       let shouldBreak = false;
       try {
-        const docs = [];
+        // Price the whole seed before any fetch, so a run never pays for some of a seed's fetchers
+        // and then halts on the budget.
+        const planned = [];
+        let faulty = 0;
         for (const [name, fetcher] of Object.entries(fetchers)) {
           try {
             if (!fetcher.match(seed.query)) continue;
-            const cost = fetcher.estimateCost ? fetcher.estimateCost(seed.query) : { usd: 0 };
-            if (stats.cost_usd + (cost.usd || 0) > budget) {
-              stats.halted = 'budget';
-              finalStatus = 'pending';
-              shouldBreak = true;
-              break;
-            }
-            const hits = await fetcher.fetch(seed.query, { limit: 3 });
-            docs.push(...hits);
-            stats.cost_usd += cost.usd || 0;
-            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} hits=${hits.length}`);
+            planned.push({ name, fetcher, usd: estimatedUsd(fetcher, seed.query) });
           } catch (e) {
-            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
+            faulty++;
+            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${messageOf(e)}`);
           }
         }
-        if (shouldBreak) continue;
+        // Every fetcher this seed could use was left out for a fault of its own, such as an estimate that is not
+        // a number. The seed is not at fault, and the next seed would meet the same fetchers. So the seed goes
+        // back to the queue and the run ends, where it would otherwise close seed after seed as failed.
+        if (!planned.length && faulty) {
+          stats.halted = 'fetcher-error';
+          finalStatus = 'pending';
+          stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} no fetcher left to use, run halted`);
+          break;
+        }
+        const seedCost = planned.reduce((sum, plan) => sum + plan.usd, 0);
+        // The relative margin keeps a seed that lands exactly on the budget (0.1 + 0.1 + 0.1 is just over 0.3
+        // in floating point) and leaves a budget of 0 strict.
+        if (stats.cost_usd + seedCost > budget * (1 + 1e-9)) {
+          stats.halted = 'budget';
+          finalStatus = 'pending';
+          stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} over budget: needs ${roundUsd(seedCost)}, spent ${roundUsd(stats.cost_usd)} of ${budget}, run halted`);
+          // Leave the loop. The `finally` below returns the seed to the queue first.
+          break;
+        }
+
+        const docs = [];
+        for (const { name, fetcher, usd } of planned) {
+          try {
+            const hits = await fetcher.fetch(seed.query, { limit: 3 });
+            docs.push(...hits);
+            stats.cost_usd += usd;
+            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} hits=${hits.length}`);
+          } catch (e) {
+            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${messageOf(e)}`);
+          }
+        }
 
         const compiled = compilePage(seed, docs, prevPages);
         if (!compiled) {
@@ -262,9 +365,10 @@ async function runOne(slug, args) {
         }
       } catch (e) {
         finalStatus = 'failed';
-        stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} ERROR ${e.message}`);
+        stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} ERROR ${messageOf(e)}`);
       } finally {
-        store.setSeedStatus(seed.id, finalStatus);
+        if (finalStatus === 'pending') releaseSeed(store, seed.id);
+        else store.setSeedStatus(seed.id, finalStatus);
       }
       if (shouldBreak) break;
     }
@@ -366,4 +470,7 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+// scripts/research-tick.js and the tests load this file for what it exports.
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+
+module.exports = { readWikiConfig, configuredPageLimit, isWholeLimit };

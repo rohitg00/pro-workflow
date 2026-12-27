@@ -10,7 +10,7 @@ _Add links to compiled pages here as you build them._
 
 ## Open questions
 
-_List unresolved threads. New seeds for the research loop start here._
+_List unresolved threads. To research one, queue it with `/wiki seed`, then run `/wiki research`._
 
 ## Sources
 
