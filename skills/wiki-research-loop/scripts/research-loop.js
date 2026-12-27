@@ -18,6 +18,9 @@ function getStore() {
 }
 
 function die(msg) { console.error(`[research-loop] ${msg}`); process.exit(1); }
+// What a caught value says: its message when it has one, else the value as text. A fetcher can throw
+// something that is not an Error, such as null, and reading `.message` from that would throw inside the handler.
+const messageOf = thrown => String(thrown?.message ?? thrown);
 function log(msg) { console.error(`[research-loop] ${msg}`); }
 
 function parseArgs(argv) {
@@ -55,7 +58,7 @@ function loadFetchers(names) {
       try {
         fetchers[name] = require(path.join(dir, f));
       } catch (e) {
-        log(`failed to load fetcher ${name}: ${e.message}`);
+        log(`failed to load fetcher ${name}: ${messageOf(e)}`);
       }
     }
   }
@@ -278,7 +281,7 @@ async function runOne(slug, args) {
             planned.push({ name, fetcher, usd: estimatedUsd(fetcher, seed.query) });
           } catch (e) {
             faulty++;
-            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
+            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${messageOf(e)}`);
           }
         }
         // Every fetcher this seed could use was left out for a fault of its own, such as an estimate that is not
@@ -309,7 +312,7 @@ async function runOne(slug, args) {
             stats.cost_usd += usd;
             stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} hits=${hits.length}`);
           } catch (e) {
-            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${e.message}`);
+            stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} fetcher=${name} ERROR ${messageOf(e)}`);
           }
         }
 
@@ -349,7 +352,7 @@ async function runOne(slug, args) {
         }
       } catch (e) {
         finalStatus = 'failed';
-        stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} ERROR ${e.message}`);
+        stats.log.push(`[${new Date().toISOString()}] seed-${seed.id} ERROR ${messageOf(e)}`);
       } finally {
         store.setSeedStatus(seed.id, finalStatus);
       }

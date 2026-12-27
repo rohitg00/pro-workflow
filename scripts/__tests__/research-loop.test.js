@@ -85,6 +85,9 @@ const FETCHERS = {
   picky: `module.exports = { match: () => false, estimateCost: () => ({ usd: 1 }), fetch: async () => { throw new Error('picky was called'); } };`,
   sleepy: `module.exports = { match: () => true, fetch: () => new Promise(resolve => setTimeout(() => resolve([]), 30000)) };`,
   offline: `module.exports = { match: () => true, estimateCost: () => ({ usd: 0.2 }), fetch: async () => { throw new Error('offline'); } };`,
+  // Throws values that are not Error objects, from the price step and from the fetch.
+  rude: `module.exports = { match: () => { throw null; }, fetch: async () => [] };`,
+  curt: `module.exports = { match: () => true, fetch: async () => { throw undefined; } };`,
   chatty: `module.exports = { match: () => true, estimateCost: query => { console.log('pricing', query); return { usd: 1 }; }, fetch: async () => [] };`,
   // These two stand in for a manual run at the same time, which puts seed 1 back in the queue:
   // `meddler` while its fetch runs, `releaser` when the loop loads it, before the run claims a seed.
@@ -288,6 +291,17 @@ test('a fetcher whose estimate is not a number of 0 or more is left out of the s
     assert.equal(state.claims, 1);
     assert.equal(state.seeds[0].status, 'pending');
     assert.match(files.runLog(), /seed-1 no fetcher left to use, run halted/);
+  });
+  await t.test('a fetcher that throws a value that is not an Error is handled the same way', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'fetchers: [rude]'));
+    assert.equal(files.research().halted, 'fetcher-error');
+    assert.equal(files.state().seeds[0].status, 'pending');
+    assert.match(files.runLog(), /seed-1 fetcher=rude ERROR null/);
+  });
+  await t.test('a fetch that throws such a value does not stop the other fetchers', t => {
+    const files = fixture(t, autoResearch('enabled: true', 'max_depth: 0', 'fetchers: [curt, talker]'));
+    assert.equal(files.research().pages, 1);
+    assert.match(files.runLog(), /seed-1 fetcher=curt ERROR undefined/);
   });
   await t.test('a seed that no fetcher matches is still closed as failed', t => {
     const files = fixture(t, autoResearch('enabled: true', 'fetchers: [picky]'));
