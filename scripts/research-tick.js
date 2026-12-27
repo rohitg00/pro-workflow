@@ -52,22 +52,26 @@ function tick() {
   const started = Date.now();
   for (const wiki of queued) {
     if (!mayRun(wiki, loop)) continue;
-    const takenBefore = seedsTaken(wiki.slug);
+    const before = seedStatuses(wiki.slug);
+    // Checked last before the run, so that the reads above cannot carry a later run past the limit.
+    if (last && Date.now() - started >= TICK_LIMIT_MS) {
+      appendLog('tick: time limit reached, so no other wiki runs in this tick');
+      break;
+    }
     last = runOnePage(wiki.slug);
     // The tick goes on to the next wiki only when this one refused its run and took no seed out of its queue,
     // so that one such wiki does not hold up the ones behind it. A run like that fetched nothing.
     // Any other run has used the tick: it wrote a page, closed a seed, or had to be killed.
     if (!last.refused) break;
-    // By id, not by count: a manual run at the same time can put one seed back while this run closes another.
-    if ([...seedsTaken(wiki.slug)].some(id => !takenBefore.has(id))) {
+    // A seed is taken when it is out of the queue and its status is not what it was before the run.
+    // By seed and status, not by count: a manual run at the same time can put one seed back while this run
+    // closes another, or hand over a seed that it held.
+    const tookSeed = [...seedStatuses(wiki.slug)].some(([id, status]) => status !== 'pending' && status !== before.get(id));
+    if (tookSeed) {
       appendLog(`tick: ${wiki.slug} took a seed before its run stopped, so no other wiki runs in this tick`);
       break;
     }
     refused.push({ slug: last.slug, exit: last.exit, halted: last.halted });
-    if (Date.now() - started >= TICK_LIMIT_MS) {
-      appendLog('tick: time limit reached, so no other wiki runs in this tick');
-      break;
-    }
   }
   if (!last) { appendLog('skip: no opted-in wiki with pending seeds'); return { skipped: 'no-target' }; }
   // `ran` is the last wiki the tick started. `refused` names every wiki whose run refused,
@@ -96,12 +100,12 @@ function mayRun(wiki, { readWikiConfig, configuredPageLimit, isWholeLimit }) {
   return true;
 }
 
-// The ids of a wiki's seeds that are out of its queue: done, failed, or left active by a run that did not finish.
-function seedsTaken(slug) {
+// The status of each seed of a wiki, by id.
+function seedStatuses(slug) {
   const store = getStore();
   try {
-    const rows = store.db.prepare(`SELECT id FROM wiki_seeds WHERE wiki_slug = ? AND status != 'pending'`).all(slug);
-    return new Set(rows.map(row => row.id));
+    const rows = store.db.prepare(`SELECT id, status FROM wiki_seeds WHERE wiki_slug = ?`).all(slug);
+    return new Map(rows.map(row => [row.id, row.status]));
   } finally { store.close(); }
 }
 

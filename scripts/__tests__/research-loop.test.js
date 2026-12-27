@@ -23,19 +23,19 @@ function storeSource(stateFile) {
       fs.writeFileSync(file, JSON.stringify(state));
       return result;
     };
-    const seedsOf = (state, slug, pending) =>
-      state.seeds.filter(seed => seed.wiki_slug === slug && (seed.status === 'pending') === pending);
+    const seedsOf = (state, slug) => state.seeds.filter(seed => seed.wiki_slug === slug);
+    const pendingOf = (state, slug) => seedsOf(state, slug).filter(seed => seed.status === 'pending');
     module.exports.createStore = () => ({
-      // The tick counts a wiki's pending seeds, and lists the ids of the seeds that are out of its queue.
+      // The tick counts a wiki's pending seeds, and reads the status of each of its seeds.
       db: { prepare: () => ({
-        get: slug => ({ n: seedsOf(load(), slug, true).length }),
-        all: slug => seedsOf(load(), slug, false).map(seed => ({ id: seed.id })),
+        get: slug => ({ n: pendingOf(load(), slug).length }),
+        all: slug => seedsOf(load(), slug).map(seed => ({ id: seed.id, status: seed.status })),
       }) },
       listWikis: () => load().wikis,
       getWiki: slug => load().wikis.find(wiki => wiki.slug === slug),
       listWikiPages: () => [],
       claimPendingSeed: slug => change(state => {
-        const seed = seedsOf(state, slug, true).sort((a, b) => a.depth - b.depth || a.id - b.id)[0];
+        const seed = pendingOf(state, slug).sort((a, b) => a.depth - b.depth || a.id - b.id)[0];
         if (!seed) return undefined;
         seed.status = 'active';
         state.claims++;
@@ -61,6 +61,14 @@ const CLAIM = `[{
   url: 'https://example.test/a', title: 'A', fetched_at: '2026-01-01T00:00:00.000Z',
   content: 'Alpha systems keep an episodic buffer that the Planner reads before every step.',
 }]`;
+const RELEASE_SEED_1 = `
+    const fs = require('node:fs');
+    const stateFile = require('node:path').join(require('node:os').homedir(), '..', 'state.json');
+    const releaseSeed1 = () => {
+      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      state.seeds.find(seed => seed.id === 1).status = 'pending';
+      fs.writeFileSync(stateFile, JSON.stringify(state));
+    };`;
 const fetcherSource = (usd, docs) =>
   `module.exports = { match: () => true, estimateCost: () => ({ usd: ${usd} }), fetch: async () => ${docs} };`;
 const FETCHERS = {
@@ -78,16 +86,15 @@ const FETCHERS = {
   sleepy: `module.exports = { match: () => true, fetch: () => new Promise(resolve => setTimeout(() => resolve([]), 30000)) };`,
   offline: `module.exports = { match: () => true, estimateCost: () => ({ usd: 0.2 }), fetch: async () => { throw new Error('offline'); } };`,
   chatty: `module.exports = { match: () => true, estimateCost: query => { console.log('pricing', query); return { usd: 1 }; }, fetch: async () => [] };`,
-  // Stands in for a manual run at the same time: while this fetch runs, seed 1 goes back to the queue.
+  // These two stand in for a manual run at the same time, which puts seed 1 back in the queue:
+  // `meddler` while its fetch runs, `releaser` when the loop loads it, before the run claims a seed.
   meddler: `
-    const fs = require('node:fs');
-    const stateFile = require('node:path').join(require('node:os').homedir(), '..', 'state.json');
-    module.exports = { match: () => true, estimateCost: () => ({ usd: 0.1 }), fetch: async () => {
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      state.seeds.find(seed => seed.id === 1).status = 'pending';
-      fs.writeFileSync(stateFile, JSON.stringify(state));
-      return [];
-    } };`,
+    ${RELEASE_SEED_1}
+    module.exports = { match: () => true, estimateCost: () => ({ usd: 0.1 }), fetch: async () => { releaseSeed1(); return []; } };`,
+  releaser: `
+    ${RELEASE_SEED_1}
+    releaseSeed1();
+    module.exports = { match: () => true, fetch: async () => ${CLAIM} };`,
 };
 
 const frontmatter = (slug, lines) => ['---', `slug: ${slug}`, ...lines, '---', ''].join('\n');
@@ -106,6 +113,16 @@ function fixture(t, configLines, others = {}) {
   const tick = path.join(root, 'scripts', 'research-tick.js');
   fs.copyFileSync(loopSource, loop);
   fs.copyFileSync(tickSource, tick);
+  // Gives the copy of the tick script another value for one of its two time limits.
+  const setTickLimit = (name, value) => {
+    const source = fs.readFileSync(tick, 'utf8');
+    const line = new RegExp(`^const ${name} = .*;$`, 'm');
+    assert.match(source, line, `the tick script has no constant ${name}`);
+    fs.writeFileSync(tick, source.replace(line, `const ${name} = ${value};`));
+  };
+  // The tick must kill a run that hangs before the 10 seconds below kill the tick.
+  // A tick that is killed first leaves its run behind, and a run that hangs then never ends.
+  setTickLimit('RUN_LIMIT_MS', 4000);
   for (const [name, source] of Object.entries(FETCHERS)) fs.writeFileSync(path.join(fetchers, `${name}.js`), source);
 
   const configs = { fixture: configLines, ...others };
@@ -143,12 +160,7 @@ function fixture(t, configLines, others = {}) {
   const researchArgs = args => ['run', 'fixture', ...args];
   return {
     loop,
-    // Gives the copy of the tick script another time limit.
-    setTickLimit(line, value) {
-      const source = fs.readFileSync(tick, 'utf8');
-      assert.ok(source.includes(line), `the tick script has no line ${line}`);
-      fs.writeFileSync(tick, source.replace(line, line.replace(/= .*;$/, `= ${value};`)));
-    },
+    setTickLimit,
     editState(edit) {
       const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
       edit(state);
@@ -490,7 +502,7 @@ test('the cron tick ends with a run that took a seed, even when that run failed'
 
 test('the cron tick ends with a run that it had to kill at the time limit', t => {
   const files = fixture(t, autoResearch('enabled: true', 'fetchers: [sleepy]'), healthy);
-  files.setTickLimit('const RUN_LIMIT_MS = 10 * 60 * 1000;', 1500);
+  files.setTickLimit('RUN_LIMIT_MS', 1500);
   const result = files.tick();
   assert.equal(result.ran, 'fixture');
   assert.equal(result.signal, 'SIGKILL');
@@ -501,7 +513,7 @@ test('the cron tick ends with a run that it had to kill at the time limit', t =>
 
 test('the cron tick starts no other wiki once its time is up', t => {
   const files = fixture(t, autoResearch('enabled: true', 'budget_usd: 0.10', 'fetchers: [costly]'), healthy);
-  files.setTickLimit('const TICK_LIMIT_MS = RUN_LIMIT_MS;', 0);
+  files.setTickLimit('TICK_LIMIT_MS', 0);
   const result = files.tick();
   assert.equal(result.ran, 'fixture');
   assert.deepEqual(result.refused.map(wiki => wiki.slug), ['fixture']);
@@ -524,6 +536,24 @@ test('the cron tick sees the seed a run took when another seed went back to the 
   const state = files.state();
   assert.deepEqual(state.seeds.map(seed => seed.status), ['pending', 'pending', 'failed']);
   assert.deepEqual(state.pages, []);
+});
+
+test('the cron tick sees a seed that was active before the run and that the run then closed', t => {
+  const files = fixture(t, autoResearch('enabled: true', 'fetchers: [releaser]'), healthy);
+  // Seed 1 is active, as a manual run would hold it, and goes back to the queue as the run starts.
+  // The run takes it, writes its page and then fails on its stats file. No new seed is out of the queue.
+  files.editState(state => {
+    state.seeds[0].status = 'active';
+    state.seeds.push({ id: 3, wiki_slug: 'fixture', query: 'other topic', depth: 0, parent_id: null, status: 'pending' });
+  });
+  fs.writeFileSync(files.wikiFile('fixture', 'derived'), '');
+  const result = files.tick();
+  assert.equal(result.ran, 'fixture');
+  assert.equal(result.exit, 1);
+  assert.match(files.tickLog(), /tick: fixture took a seed before its run stopped, so no other wiki runs in this tick/);
+  const state = files.state();
+  assert.deepEqual(state.pages, [firstPage]);
+  assert.deepEqual(state.seeds.slice(0, 3).map(seed => seed.status), ['done', 'pending', 'pending']);
 });
 
 test('the cron tick reports a loop script that it cannot load, after it checked the STOP file', t => {
